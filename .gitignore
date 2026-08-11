@@ -1,36 +1,34 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+cat > .gitignore <<'EOF'
+# Dependencies
+**/node_modules/
 
-# dependencies
-/node_modules
-/.pnp
-.pnp.js
-.yarn/install-state.gz
+# Next.js
+**/.next/
+**/out/
+**/.vercel/
 
-# testing
-/coverage
+# NestJS / Node builds
+**/dist/
+**/build/
+**/coverage/
 
-# next.js
-/.next/
-/out/
+# Environment and secrets
+**/.env
+**/.env.*
+!**/.env.example
 
-# production
-/build
+# Runtime data
+backend/data/*.json
 
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# local env files
-.env*.local
-
-# vercel
-.vercel
-
-# typescript
+# Logs and caches
+*.log
 *.tsbuildinfo
-next-env.d.ts
+.DS_Store
+Thumbs.db
+
+# Previous backend kept locally
+tablaturas_server/
+
+# Temporary Git backup
+.git-empty-backup/
+EOF
