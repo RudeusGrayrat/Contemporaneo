@@ -83,8 +83,8 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
   }
 
   return (
-    <section className="grid min-h-screen bg-[#fbf6f1] lg:grid-cols-[48%_52%]">
-      <div className="flex min-h-screen flex-col px-6 py-7 sm:px-12 lg:px-[clamp(3rem,7vw,7.5rem)] lg:py-10">
+    <section className="grid max-h-screen bg-[#fbf6f1] lg:grid-cols-[48%_52%]">
+      <div className="flex max-h-screen flex-col px-6 py-7 sm:px-12 lg:px-[clamp(3rem,7vw,7.5rem)] lg:py-10">
         <Link href="/" className="inline-flex w-fit items-center gap-4" aria-label="Volver al inicio">
           <span className="grid h-14 w-14 place-items-center rounded-full border border-[#a75534]/25 font-serif text-5xl leading-none text-[#9b4829]">
             C
@@ -97,7 +97,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
           </span>
         </Link>
 
-        <div className="mx-auto flex w-full max-w-[500px] flex-1 flex-col justify-center py-12 lg:py-10">
+        <div className="mx-auto flex w-full max-w-[500px] flex-1 flex-col justify-center ">
           <p className="text-sm font-bold uppercase tracking-[0.28em] text-[#914022]">
             {isRegister ? "Comienza tu recorrido" : "Bienvenido de nuevo"}
           </p>
