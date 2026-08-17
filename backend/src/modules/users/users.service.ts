@@ -1,4 +1,4 @@
-﻿import { Injectable, OnModuleInit } from "@nestjs/common";
+import { Injectable, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { CreatorStatus, PlatformRole, SubscriptionTier } from "../../common/types/auth.types";
 import { PasswordService } from "../auth/password.service";
@@ -55,13 +55,13 @@ export class UsersService implements OnModuleInit {
   }
 
   private async ensureDefaultAdmin() {
-    const email = this.configService.get<string>("app.defaultAdmin.email") ?? "admin@contemporaneo.local";
+    const email = this.configService.getOrThrow<string>("app.defaultAdmin.email");
     const existingAdmin = this.usersRepository.findByEmail(email);
     if (existingAdmin) return;
 
-    const password = this.configService.get<string>("app.defaultAdmin.password") ?? "Admin12345!";
-    const username = this.configService.get<string>("app.defaultAdmin.username") ?? "admin";
-    const displayName = this.configService.get<string>("app.defaultAdmin.displayName") ?? "Administrador Contemporaneo";
+    const password = this.configService.getOrThrow<string>("app.defaultAdmin.password");
+    const username = this.configService.getOrThrow<string>("app.defaultAdmin.username");
+    const displayName = this.configService.getOrThrow<string>("app.defaultAdmin.displayName");
     const passwordHash = await this.passwordService.hash(password);
 
     this.usersRepository.create({

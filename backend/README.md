@@ -4,23 +4,32 @@ Backend NestJS + pnpm para una plataforma musical profesional.
 
 ## Ejecutar
 
+En esta maquina, usa Corepack porque PowerShell no tiene el shim global `pnpm`:
+
 ```bash
-corepack enable
-corepack prepare pnpm@9.15.4 --activate
-pnpm install
-pnpm run start:dev
+corepack pnpm install
+corepack pnpm start:dev
 ```
 
 Servidor por defecto: `http://localhost:4001/api`.
 
-## Usuario admin por defecto
+## Configuracion
 
-En desarrollo se crea automaticamente:
+El backend depende de `backend/.env`. Si falta una variable obligatoria, la app falla al iniciar.
 
-- Email: `admin@contemporaneo.local`
-- Password: `Admin12345!`
+Variables clave:
 
-Cambia esos valores con `.env` antes de compartir o desplegar.
+- `PORT`
+- `FRONTEND_ORIGINS`
+- `JWT_SECRET`
+- `JWT_EXPIRES_IN_SECONDS`
+- `ADMIN_EMAIL`
+- `ADMIN_PASSWORD`
+- `ADMIN_USERNAME`
+- `ADMIN_DISPLAY_NAME`
+- `DATA_DIR`
+
+No guardes credenciales reales en este README ni en `.env.example`.
 
 ## Modelo de acceso
 
@@ -38,7 +47,7 @@ Cambia esos valores con `.env` antes de compartir o desplegar.
 - `GET /api/access-control/matrix`
 - `GET /api/memberships/plans`
 - `GET /api/content/free`
-- `GET /api/content/premium`
+- `GET /api/content/works/:slug`
 - `GET /api/creators/program`
 - `GET /api/creators/studio`
 - `GET /api/admin/summary`

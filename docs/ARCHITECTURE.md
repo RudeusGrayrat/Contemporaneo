@@ -1,4 +1,4 @@
-﻿# Arquitectura de Contemporaneo
+# Arquitectura de Contemporaneo
 
 Contemporaneo no debe crecer como una pagina de descargas. Debe crecer como una plataforma musical con tres capas claras: producto publico, experiencia de usuario y panel de administracion.
 
@@ -102,12 +102,7 @@ Puerto por defecto del backend Nest: `4001`.
 
 ### Admin por defecto
 
-En desarrollo se crea automaticamente este usuario si no existe:
-
-- Email: `admin@contemporaneo.local`
-- Password: `Admin12345!`
-
-Estos valores deben cambiarse con `.env` antes de produccion.
+En desarrollo se crea automaticamente el usuario admin definido por `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_USERNAME` y `ADMIN_DISPLAY_NAME` en `backend/.env`. No se deben documentar credenciales reales en archivos versionables.
 
 ### Modelo de permisos
 

@@ -1,7 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 
 const sessionCookieName = "contemporaneo_session";
-const jwtSecret = process.env.JWT_SECRET || "dev-secret-change-me-before-production";
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret) throw new Error("Missing required environment variable: JWT_SECRET");
+
 const protectedRoutes = ["/mi-cuenta"];
 const adminRoutes = ["/admin"];
 

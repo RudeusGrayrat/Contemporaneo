@@ -6,12 +6,15 @@ import { AppModule } from "./app.module";
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
-  const appUrl = config.get<string>("app.appUrl") ?? "http://localhost:3000";
-  const port = config.get<number>("app.port") ?? 4001;
+  const frontendOrigins = config.getOrThrow<string[]>("app.frontendOrigins");
+  const port = config.getOrThrow<number>("app.port");
 
   app.setGlobalPrefix("api");
   app.enableCors({
-    origin: appUrl,
+    origin(origin, callback) {
+      if (!origin || frontendOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error(`CORS blocked origin: ${origin}`), false);
+    },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
@@ -26,6 +29,7 @@ async function bootstrap() {
 
   await app.listen(port);
   console.log(`Contemporaneo Nest API running on http://localhost:${port}/api`);
+  console.log(`Allowed frontend origins: ${frontendOrigins.join(", ")}`);
 }
 
 void bootstrap();

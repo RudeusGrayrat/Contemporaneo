@@ -1,17 +1,23 @@
 ﻿import { NextResponse } from "next/server";
-import { authCookieOptions, backendUrl, sessionCookieName } from "@/lib/api/config";
+import { backendRequest } from "@/lib/api/backend";
+import { authCookieOptions, sessionCookieName } from "@/lib/api/config";
+
+type AuthResponse = {
+  user?: unknown;
+  token?: string;
+  expiresInSeconds?: number;
+  error?: string;
+};
 
 export async function POST(request: Request) {
   const payload = await request.json();
-  const response = await fetch(`${backendUrl}/api/auth/login`, {
+  console.log("Login payload:", payload);
+  const { data, status } = await backendRequest<AuthResponse>("/api/auth/login", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-    cache: "no-store",
   });
-
-  const data = await response.json();
-  if (!response.ok) return NextResponse.json(data, { status: response.status });
+  console.log("Login response:", data, "Status:", status);
+  if (status >= 400 || !data.token) return NextResponse.json(data, { status });
 
   const nextResponse = NextResponse.json({ user: data.user });
   nextResponse.cookies.set(sessionCookieName, data.token, authCookieOptions(data.expiresInSeconds));

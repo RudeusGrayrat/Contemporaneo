@@ -1,16 +1,53 @@
 ﻿import { registerAs } from "@nestjs/config";
-import { join } from "path";
+import { join, resolve } from "path";
 
-export const appConfig = registerAs("app", () => ({
-  port: Number(process.env.PORT || 4001),
-  appUrl: process.env.APP_URL || "http://localhost:3000",
-  jwtSecret: process.env.JWT_SECRET || "change-this-secret-before-production",
-  jwtExpiresInSeconds: Number(process.env.JWT_EXPIRES_IN_SECONDS || 60 * 60 * 24 * 7),
-  dataDir: process.env.DATA_DIR || join(process.cwd(), "data"),
-  defaultAdmin: {
-    email: process.env.ADMIN_EMAIL || "admin@contemporaneo.local",
-    password: process.env.ADMIN_PASSWORD || "Admin12345!",
-    username: process.env.ADMIN_USERNAME || "admin",
-    displayName: process.env.ADMIN_DISPLAY_NAME || "Administrador Contemporaneo",
-  },
-}));
+type RawEnv = Record<string, string | undefined>;
+
+function requireEnv(env: RawEnv, key: string) {
+  const value = env[key]?.trim();
+  if (!value) throw new Error(`Missing required environment variable: ${key}`);
+  return value;
+}
+
+function parseNumber(value: string, key: string) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) throw new Error(`Environment variable ${key} must be a number.`);
+  return parsed;
+}
+
+function parseOrigins(value: string) {
+  return value
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+export const appConfig = registerAs("app", () => {
+  const env = process.env;
+  const port = parseNumber(requireEnv(env, "PORT"), "PORT");
+  const jwtExpiresInSeconds = parseNumber(requireEnv(env, "JWT_EXPIRES_IN_SECONDS"), "JWT_EXPIRES_IN_SECONDS");
+  const frontendOrigins = parseOrigins(requireEnv(env, "FRONTEND_ORIGINS"));
+  const jwtSecret = requireEnv(env, "JWT_SECRET");
+
+  if (jwtSecret.length < 32) {
+    throw new Error("JWT_SECRET must be at least 32 characters long.");
+  }
+
+  if (!frontendOrigins.length) {
+    throw new Error("FRONTEND_ORIGINS must include at least one origin.");
+  }
+
+  return {
+    port,
+    frontendOrigins,
+    jwtSecret,
+    jwtExpiresInSeconds,
+    dataDir: resolve(process.cwd(), env.DATA_DIR || join(process.cwd(), "data")),
+    defaultAdmin: {
+      email: requireEnv(env, "ADMIN_EMAIL").toLowerCase(),
+      password: requireEnv(env, "ADMIN_PASSWORD"),
+      username: requireEnv(env, "ADMIN_USERNAME"),
+      displayName: requireEnv(env, "ADMIN_DISPLAY_NAME"),
+    },
+  };
+});

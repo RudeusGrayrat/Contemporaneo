@@ -48,15 +48,15 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
     const formData = new FormData(event.currentTarget);
     const payload = isRegister
       ? {
-          displayName: String(formData.get("displayName") || ""),
-          username: String(formData.get("username") || ""),
-          email: String(formData.get("email") || ""),
-          password: String(formData.get("password") || ""),
-        }
+        displayName: String(formData.get("displayName") || ""),
+        username: String(formData.get("username") || ""),
+        email: String(formData.get("email") || ""),
+        password: String(formData.get("password") || ""),
+      }
       : {
-          email: String(formData.get("email") || ""),
-          password: String(formData.get("password") || ""),
-        };
+        email: String(formData.get("email") || ""),
+        password: String(formData.get("password") || ""),
+      };
 
     try {
       const response = await fetch(`/api/auth/${isRegister ? "register" : "login"}`, {
@@ -64,7 +64,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-
+      console.log("Login response:", response);
       const data = (await response.json()) as AuthResponse;
       if (!response.ok || !data.user) {
         setError(data.error || "No se pudo completar la accion.");
@@ -77,6 +77,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
       router.refresh();
     } catch {
       setError("No se pudo conectar con el servidor. Revisa que el backend este encendido.");
+      console.error("Error connecting to backend server.");
     } finally {
       setIsSubmitting(false);
     }
