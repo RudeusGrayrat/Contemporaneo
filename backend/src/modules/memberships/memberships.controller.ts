@@ -21,7 +21,7 @@ export class MembershipsController {
         currency: plan.currency,
         billingInterval: plan.billingInterval,
         tier: plan.tier,
-        features: JSON.parse(plan.features) as string[],
+        features: Array.isArray(plan.features) ? plan.features.filter((feature): feature is string => typeof feature === "string") : [],
       })),
       note: "Creator mode is not a membership plan. It is a monetization capability granted separately.",
     };

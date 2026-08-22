@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Permission, PlatformRole, SubscriptionTier } from "../common/types/auth.types";
 import { PrismaService } from "./prisma.service";
@@ -62,14 +62,14 @@ const demoResources = [
 ] as const;
 
 @Injectable()
-export class PlatformSeedService implements OnModuleInit {
+export class PlatformSeedService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly passwordService: PasswordService,
   ) {}
 
-  async onModuleInit() {
+  async run() {
     await this.seedPermissions();
     await this.seedPlans();
     await this.seedCatalogMetadata();
@@ -84,7 +84,10 @@ export class PlatformSeedService implements OnModuleInit {
         this.prisma.permissionDefinition.upsert({
           where: { key: permission },
           update: { description: permissionDescriptions[permission] },
-          create: { key: permission, description: permissionDescriptions[permission] },
+          create: {
+            key: permission,
+            description: permissionDescriptions[permission],
+          },
         }),
       ),
     );
@@ -100,7 +103,7 @@ export class PlatformSeedService implements OnModuleInit {
             description: plan.description,
             priceCents: plan.priceCents,
             tier: plan.tier,
-            features: JSON.stringify(plan.features),
+            features: plan.features,
             isActive: true,
           },
           create: {
@@ -109,7 +112,7 @@ export class PlatformSeedService implements OnModuleInit {
             description: plan.description,
             priceCents: plan.priceCents,
             tier: plan.tier,
-            features: JSON.stringify(plan.features),
+            features: plan.features,
           },
         }),
       ),
@@ -157,7 +160,11 @@ export class PlatformSeedService implements OnModuleInit {
       this.prisma.instrument.upsert({
         where: { slug: "guitarra-clasica" },
         update: { name: "Guitarra clasica", family: "cuerda", isActive: true },
-        create: { slug: "guitarra-clasica", name: "Guitarra clasica", family: "cuerda" },
+        create: {
+          slug: "guitarra-clasica",
+          name: "Guitarra clasica",
+          family: "cuerda",
+        },
       }),
     ]);
   }
@@ -178,14 +185,18 @@ export class PlatformSeedService implements OnModuleInit {
         passwordHash,
         subscriptionTier: SubscriptionTier.Pro,
         creatorStatus: "active",
-        roles: { create: [{ role: PlatformRole.Admin }, { role: PlatformRole.Creator }, { role: PlatformRole.Member }] },
+        roles: {
+          create: [{ role: PlatformRole.Admin }, { role: PlatformRole.Creator }, { role: PlatformRole.Member }],
+        },
         profile: {
           create: {
             headline: "Administrador y curador principal",
             bio: "Cuenta semilla para operar la plataforma en desarrollo.",
           },
         },
-        creatorAccount: { create: { status: "active", displayAlias: displayName } },
+        creatorAccount: {
+          create: { status: "active", displayAlias: displayName },
+        },
         notifications: {
           create: {
             type: "system",
@@ -212,14 +223,14 @@ export class PlatformSeedService implements OnModuleInit {
       accessTier: "mixed",
       status: "published",
       summary: "Estudio original para probar partitura interactiva, reproduccion sintetizada y acceso por membresia.",
-      tablatureMock: JSON.stringify([
+      tablatureMock: [
         "e|-----------0-----------|-----------1-----------|",
         "B|--------1-----1--------|--------1-----1--------|",
         "G|-----2-----------2-----|-----2-----------2-----|",
         "D|--2-----------------2--|--3-----------------3--|",
         "A|0----------------------|-----------------------|",
         "E|-----------------------|1----------------------|",
-      ]),
+      ],
     };
 
     const work = await this.prisma.work.upsert({
@@ -232,7 +243,14 @@ export class PlatformSeedService implements OnModuleInit {
       demoResources.map(([code, title, kind, access, requiredPermission, description], index) =>
         this.prisma.workResource.upsert({
           where: { workId_code: { workId: work.id, code } },
-          update: { title, kind, access, requiredPermission, description, sortOrder: index + 1 },
+          update: {
+            title,
+            kind,
+            access,
+            requiredPermission,
+            description,
+            sortOrder: index + 1,
+          },
           create: {
             workId: work.id,
             code,
@@ -269,22 +287,33 @@ export class PlatformSeedService implements OnModuleInit {
 
     const scoreVersion = await this.prisma.scoreVersion.upsert({
       where: { editionId_version: { editionId: edition.id, version: 1 } },
-      update: { sourceFormat: "musicxml", status: "published", validationStatus: "valid", createdById: ownerId },
+      update: {
+        sourceFormat: "musicxml",
+        status: "published",
+        validationStatus: "valid",
+        createdById: ownerId,
+      },
       create: {
         editionId: edition.id,
         version: 1,
         sourceFormat: "musicxml",
         status: "published",
         validationStatus: "valid",
-        validationReport: JSON.stringify({ seeded: true }),
+        validationReport: { seeded: true },
         createdById: ownerId,
         publishedAt: new Date(),
       },
     });
 
     await this.prisma.editionPart.upsert({
-      where: { editionId_code: { editionId: edition.id, code: "classical-guitar" } },
-      update: { name: "Guitarra clasica", instrument: "Acoustic Guitar (nylon)", sortOrder: 1 },
+      where: {
+        editionId_code: { editionId: edition.id, code: "classical-guitar" },
+      },
+      update: {
+        name: "Guitarra clasica",
+        instrument: "Acoustic Guitar (nylon)",
+        sortOrder: 1,
+      },
       create: {
         editionId: edition.id,
         code: "classical-guitar",
@@ -334,7 +363,12 @@ export class PlatformSeedService implements OnModuleInit {
         },
       }),
       this.prisma.asset.upsert({
-        where: { scoreVersionId_code: { scoreVersionId: scoreVersion.id, code: "score-preview" } },
+        where: {
+          scoreVersionId_code: {
+            scoreVersionId: scoreVersion.id,
+            code: "score-preview",
+          },
+        },
         update: {
           scoreVersionId: scoreVersion.id,
           storageKey: "demo/contemporaneo-demo.preview.musicxml",
@@ -361,7 +395,12 @@ export class PlatformSeedService implements OnModuleInit {
         },
       }),
       this.prisma.asset.upsert({
-        where: { scoreVersionId_code: { scoreVersionId: scoreVersion.id, code: "score-full" } },
+        where: {
+          scoreVersionId_code: {
+            scoreVersionId: scoreVersion.id,
+            code: "score-full",
+          },
+        },
         update: {
           scoreVersionId: scoreVersion.id,
           storageKey: "demo/contemporaneo-demo.full.musicxml",
@@ -406,8 +445,7 @@ export class PlatformSeedService implements OnModuleInit {
       accessTier: "free",
       status: "published",
       publishedAt,
-      summary:
-        "Suite original de 16 compases para flauta, clarinete en Si bemol, violin, viola, violonchelo y piano.",
+      summary: "Suite original de 16 compases para flauta, clarinete en Si bemol, violin, viola, violonchelo y piano.",
     };
 
     const work = await this.prisma.work.upsert({
@@ -441,12 +479,84 @@ export class PlatformSeedService implements OnModuleInit {
     });
 
     const partData = [
-      { code: "p1", sourceId: "P1", name: "Flauta", abbreviation: "Fl.", instrument: "Flauta", instrumentSound: "wind.flutes.flute", midiProgram: 74, midiChannel: 1, staffCount: 1, transpositionDiatonic: null, transpositionChromatic: 0 },
-      { code: "p2", sourceId: "P2", name: "Clarinete en Si bemol", abbreviation: "Cl. Sib", instrument: "Clarinete en Si bemol", instrumentSound: "wind.reed.clarinet.bflat", midiProgram: 72, midiChannel: 2, staffCount: 1, transpositionDiatonic: -1, transpositionChromatic: -2 },
-      { code: "p3", sourceId: "P3", name: "Violin", abbreviation: "Vln.", instrument: "Violin", instrumentSound: "strings.violin", midiProgram: 41, midiChannel: 3, staffCount: 1, transpositionDiatonic: null, transpositionChromatic: 0 },
-      { code: "p4", sourceId: "P4", name: "Viola", abbreviation: "Vla.", instrument: "Viola", instrumentSound: "strings.viola", midiProgram: 42, midiChannel: 4, staffCount: 1, transpositionDiatonic: null, transpositionChromatic: 0 },
-      { code: "p5", sourceId: "P5", name: "Violonchelo", abbreviation: "Vc.", instrument: "Violonchelo", instrumentSound: "strings.cello", midiProgram: 43, midiChannel: 5, staffCount: 1, transpositionDiatonic: null, transpositionChromatic: 0 },
-      { code: "p6", sourceId: "P6", name: "Piano", abbreviation: "Pno.", instrument: "Piano", instrumentSound: "keyboard.piano.grand", midiProgram: 1, midiChannel: 6, staffCount: 2, transpositionDiatonic: null, transpositionChromatic: 0 },
+      {
+        code: "p1",
+        sourceId: "P1",
+        name: "Flauta",
+        abbreviation: "Fl.",
+        instrument: "Flauta",
+        instrumentSound: "wind.flutes.flute",
+        midiProgram: 74,
+        midiChannel: 1,
+        staffCount: 1,
+        transpositionDiatonic: null,
+        transpositionChromatic: 0,
+      },
+      {
+        code: "p2",
+        sourceId: "P2",
+        name: "Clarinete en Si bemol",
+        abbreviation: "Cl. Sib",
+        instrument: "Clarinete en Si bemol",
+        instrumentSound: "wind.reed.clarinet.bflat",
+        midiProgram: 72,
+        midiChannel: 2,
+        staffCount: 1,
+        transpositionDiatonic: -1,
+        transpositionChromatic: -2,
+      },
+      {
+        code: "p3",
+        sourceId: "P3",
+        name: "Violin",
+        abbreviation: "Vln.",
+        instrument: "Violin",
+        instrumentSound: "strings.violin",
+        midiProgram: 41,
+        midiChannel: 3,
+        staffCount: 1,
+        transpositionDiatonic: null,
+        transpositionChromatic: 0,
+      },
+      {
+        code: "p4",
+        sourceId: "P4",
+        name: "Viola",
+        abbreviation: "Vla.",
+        instrument: "Viola",
+        instrumentSound: "strings.viola",
+        midiProgram: 42,
+        midiChannel: 4,
+        staffCount: 1,
+        transpositionDiatonic: null,
+        transpositionChromatic: 0,
+      },
+      {
+        code: "p5",
+        sourceId: "P5",
+        name: "Violonchelo",
+        abbreviation: "Vc.",
+        instrument: "Violonchelo",
+        instrumentSound: "strings.cello",
+        midiProgram: 43,
+        midiChannel: 5,
+        staffCount: 1,
+        transpositionDiatonic: null,
+        transpositionChromatic: 0,
+      },
+      {
+        code: "p6",
+        sourceId: "P6",
+        name: "Piano",
+        abbreviation: "Pno.",
+        instrument: "Piano",
+        instrumentSound: "keyboard.piano.grand",
+        midiProgram: 1,
+        midiChannel: 6,
+        staffCount: 2,
+        transpositionDiatonic: null,
+        transpositionChromatic: 0,
+      },
     ];
 
     for (const [index, part] of partData.entries()) {
@@ -464,7 +574,7 @@ export class PlatformSeedService implements OnModuleInit {
         transpositionChromatic: part.transpositionChromatic,
         transpositionOctave: 0,
         supportsTablature: false,
-        tuning: "[]",
+        tuning: [],
         sortOrder: index + 1,
       };
       await this.prisma.editionPart.upsert({
@@ -474,10 +584,10 @@ export class PlatformSeedService implements OnModuleInit {
       });
     }
 
-    const validationReport = JSON.stringify({
+    const validationReport = {
       seeded: true,
       score: { root: "score-partwise", partCount: 6, measures: 16 },
-    });
+    };
     const scoreVersion = await this.prisma.scoreVersion.upsert({
       where: { editionId_version: { editionId: edition.id, version: 1 } },
       update: {
@@ -541,19 +651,22 @@ export class PlatformSeedService implements OnModuleInit {
       }),
       this.prisma.asset.upsert({
         where: {
-          scoreVersionId_code: { scoreVersionId: scoreVersion.id, code: "score-preview" },
+          scoreVersionId_code: {
+            scoreVersionId: scoreVersion.id,
+            code: "score-preview",
+          },
         },
         update: {
           storageKey: "demo/aurora-de-cristal.preview.musicxml",
           storageProvider: "legacy",
           checksum: "80622b627015252bb1e2309c26891c3b7ddb3c23cac4d2ae55b39423c55801d6",
           sizeBytes: 21719,
-          validationReport: JSON.stringify({
+          validationReport: {
             root: "score-partwise",
             partCount: 6,
             measures: 4,
             generated: true,
-          }),
+          },
         },
         create: {
           editionId: edition.id,
@@ -572,28 +685,31 @@ export class PlatformSeedService implements OnModuleInit {
           isOriginal: false,
           isPreview: true,
           validationStatus: "valid",
-          validationReport: JSON.stringify({
+          validationReport: {
             root: "score-partwise",
             partCount: 6,
             measures: 4,
             generated: true,
-          }),
+          },
         },
       }),
       this.prisma.asset.upsert({
         where: {
-          scoreVersionId_code: { scoreVersionId: scoreVersion.id, code: "score-full" },
+          scoreVersionId_code: {
+            scoreVersionId: scoreVersion.id,
+            code: "score-full",
+          },
         },
         update: {
           storageKey: "demo/aurora-de-cristal.full.musicxml",
           storageProvider: "legacy",
           checksum: "29dd111c0b48e1891d81931201d0699f2b4537aace3eea079be0fe197c322d03",
           sizeBytes: 72827,
-          validationReport: JSON.stringify({
+          validationReport: {
             root: "score-partwise",
             partCount: 6,
             measures: 16,
-          }),
+          },
         },
         create: {
           editionId: edition.id,
@@ -612,12 +728,13 @@ export class PlatformSeedService implements OnModuleInit {
           isOriginal: true,
           isPreview: false,
           validationStatus: "valid",
-          validationReport: JSON.stringify({
+          validationReport: {
             root: "score-partwise",
             partCount: 6,
             measures: 16,
-          }),
+          },
         },
       }),
     ]);
-  }}
+  }
+}

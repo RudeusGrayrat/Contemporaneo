@@ -1,4 +1,4 @@
-﻿# Contemporaneo Backend
+# Contemporaneo Backend
 
 Backend NestJS + pnpm para una plataforma musical profesional.
 
@@ -8,10 +8,12 @@ En esta maquina, usa Corepack porque PowerShell no tiene el shim global `pnpm`:
 
 ```bash
 corepack pnpm install
+corepack pnpm db:up
+corepack pnpm db:bootstrap
 corepack pnpm start:dev
 ```
 
-Servidor por defecto: `http://localhost:4001/api`.
+Servidor por defecto: `http://localhost:3001/api`.
 
 ## Configuracion
 

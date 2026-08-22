@@ -60,7 +60,7 @@ export class ContentController {
         key: work.musicalKey,
         timeSignature: work.timeSignature,
         summary: work.summary,
-        tablatureLines: JSON.parse(work.tablatureMock) as string[],
+        tablatureLines: Array.isArray(work.tablatureMock) ? work.tablatureMock.filter((line): line is string => typeof line === "string") : [],
       },
       viewer,
       resources: work.resources.map((resource) => this.resolveResource(resource, viewer.permissions)),

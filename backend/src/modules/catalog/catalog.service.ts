@@ -1,11 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -16,12 +9,7 @@ import { AssetUrlSignerService, AssetDisposition } from "../storage/asset-url-si
 import { PRIVATE_STORAGE, PrivateStoragePort } from "../storage/private-storage.port";
 import { CreateEditionDto } from "./dto/create-edition.dto";
 import { CreateWorkDto } from "./dto/create-work.dto";
-import {
-  MusicFileValidatorService,
-  MusicXmlAnalysisReport,
-  UploadSlot,
-  ValidatedUpload,
-} from "./validation/music-file-validator.service";
+import { MusicFileValidatorService, MusicXmlAnalysisReport, UploadSlot, ValidatedUpload } from "./validation/music-file-validator.service";
 
 type UploadFiles = Partial<Record<UploadSlot, Express.Multer.File[]>>;
 
@@ -42,8 +30,22 @@ const workspaceInclude = Prisma.validator<Prisma.WorkInclude>()({
   },
 });
 
-type WorkspaceWork = Prisma.WorkGetPayload<{ include: typeof workspaceInclude }>;
+type WorkspaceWork = Prisma.WorkGetPayload<{
+  include: typeof workspaceInclude;
+}>;
 type WorkspaceVersion = WorkspaceWork["editions"][number]["versions"][number];
+
+function toJson(value: unknown): Prisma.InputJsonValue {
+  return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+}
+
+function asJsonArray(value: Prisma.JsonValue): Prisma.JsonArray {
+  return Array.isArray(value) ? value : [];
+}
+
+function asJsonObject(value: Prisma.JsonValue): Prisma.JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
 
 @Injectable()
 export class CatalogService {
@@ -66,9 +68,7 @@ export class CatalogService {
     const composerSlug = this.slugify(input.composer);
     const instrumentSlug = this.slugify(input.instrument);
     const licenseCode = input.licenseCode || "platform-standard";
-    const normalizedTags = Array.from(
-      new Set((input.tags ?? []).map((tag) => tag.trim()).filter(Boolean)),
-    );
+    const normalizedTags = Array.from(new Set((input.tags ?? []).map((tag) => tag.trim()).filter(Boolean)));
 
     const result = await this.prisma.$transaction(async (tx) => {
       const composer = await tx.composer.upsert({
@@ -79,9 +79,15 @@ export class CatalogService {
       const instrument = await tx.instrument.upsert({
         where: { slug: instrumentSlug },
         update: { name: input.instrument, isActive: true },
-        create: { slug: instrumentSlug, name: input.instrument, family: "other" },
+        create: {
+          slug: instrumentSlug,
+          name: input.instrument,
+          family: "other",
+        },
       });
-      const license = await tx.license.findUnique({ where: { code: licenseCode } });
+      const license = await tx.license.findUnique({
+        where: { code: licenseCode },
+      });
       if (!license) throw new BadRequestException("La licencia seleccionada no existe.");
 
       const tags = [];
@@ -139,17 +145,12 @@ export class CatalogService {
                     audience: "guest",
                     requiredPermission: Permission.ContentPreview,
                     previewStartMeasure: 1,
-                    previewEndMeasure: this.configService.getOrThrow<number>(
-                      "app.storage.previewMeasureCount",
-                    ),
+                    previewEndMeasure: this.configService.getOrThrow<number>("app.storage.previewMeasureCount"),
                   },
                   {
                     capability: "play",
                     audience: "member",
-                    requiredPermission:
-                      input.accessTier === "free"
-                        ? Permission.ContentPlayFree
-                        : Permission.ContentPlayPremium,
+                    requiredPermission: input.accessTier === "free" ? Permission.ContentPlayFree : Permission.ContentPlayPremium,
                   },
                 ],
               },
@@ -175,14 +176,10 @@ export class CatalogService {
     });
     this.assertManageWork(user, work);
     if (work.status !== "draft") {
-      throw new ConflictException(
-        "Las nuevas ediciones se crean mientras la obra esta en borrador.",
-      );
+      throw new ConflictException("Las nuevas ediciones se crean mientras la obra esta en borrador.");
     }
 
-    const sourceEdition = input.sourceEditionId
-      ? work.editions.find((edition) => edition.id === input.sourceEditionId)
-      : null;
+    const sourceEdition = input.sourceEditionId ? work.editions.find((edition) => edition.id === input.sourceEditionId) : null;
     if (input.sourceEditionId && !sourceEdition) {
       throw new BadRequestException("La edicion de origen no pertenece a esta obra.");
     }
@@ -194,7 +191,11 @@ export class CatalogService {
       const instrument = await tx.instrument.upsert({
         where: { slug: instrumentSlug },
         update: { name: input.instrument, isActive: true },
-        create: { slug: instrumentSlug, name: input.instrument, family: "other" },
+        create: {
+          slug: instrumentSlug,
+          name: input.instrument,
+          family: "other",
+        },
       });
       return tx.edition.create({
         data: {
@@ -217,17 +218,12 @@ export class CatalogService {
                 audience: "guest",
                 requiredPermission: Permission.ContentPreview,
                 previewStartMeasure: 1,
-                previewEndMeasure: this.configService.getOrThrow<number>(
-                  "app.storage.previewMeasureCount",
-                ),
+                previewEndMeasure: this.configService.getOrThrow<number>("app.storage.previewMeasureCount"),
               },
               {
                 capability: "play",
                 audience: "member",
-                requiredPermission:
-                  input.accessTier === "free"
-                    ? Permission.ContentPlayFree
-                    : Permission.ContentPlayPremium,
+                requiredPermission: input.accessTier === "free" ? Permission.ContentPlayFree : Permission.ContentPlayPremium,
               },
             ],
           },
@@ -296,15 +292,12 @@ export class CatalogService {
       _max: { version: true },
     });
     const version = (latest._max.version ?? 0) + 1;
-    const prefix =
-      "owners/" + edition.work.ownerId + "/works/" + edition.workId +
-      "/editions/" + editionId + "/versions/" + version;
+    const prefix = "owners/" + edition.work.ownerId + "/works/" + edition.workId + "/editions/" + editionId + "/versions/" + version;
     const storedKeys: string[] = [];
 
     const storedUploads = uploads.map((upload) => ({
       upload,
-      storageKey:
-        prefix + "/" + randomUUID() + (upload.extension || extname(upload.originalName)),
+      storageKey: prefix + "/" + randomUUID() + (upload.extension || extname(upload.originalName)),
     }));
     const previewKey = prefix + "/" + randomUUID() + ".preview.musicxml";
 
@@ -316,14 +309,8 @@ export class CatalogService {
       await this.storage.put(previewKey, preview.buffer);
       storedKeys.push(previewKey);
 
-      const fullPermission =
-        edition.accessTier === "free"
-          ? Permission.ContentPlayFree
-          : Permission.ContentPlayPremium;
-      const downloadPermission =
-        edition.accessTier === "free"
-          ? Permission.ContentDownloadFree
-          : Permission.ContentDownloadPremium;
+      const fullPermission = edition.accessTier === "free" ? Permission.ContentPlayFree : Permission.ContentPlayPremium;
+      const downloadPermission = edition.accessTier === "free" ? Permission.ContentDownloadFree : Permission.ContentDownloadPremium;
       const assetData: Prisma.AssetUncheckedCreateWithoutScoreVersionInput[] = [
         {
           editionId,
@@ -341,7 +328,7 @@ export class CatalogService {
           isOriginal: true,
           isPreview: false,
           validationStatus: qualityStatus,
-          validationReport: JSON.stringify(uploads[0].report),
+          validationReport: toJson(uploads[0].report),
           processingStatus: "ready",
         },
         {
@@ -360,7 +347,7 @@ export class CatalogService {
           isOriginal: false,
           isPreview: true,
           validationStatus: qualityStatus,
-          validationReport: JSON.stringify(preview.report),
+          validationReport: toJson(preview.report),
           processingStatus: "ready",
         },
       ];
@@ -382,7 +369,7 @@ export class CatalogService {
           isOriginal: true,
           isPreview: false,
           validationStatus: "valid",
-          validationReport: JSON.stringify(item.upload.report),
+          validationReport: toJson(item.upload.report),
           processingStatus: "ready",
         });
       }
@@ -395,7 +382,7 @@ export class CatalogService {
             sourceFormat: "musicxml",
             status: "draft",
             validationStatus: qualityStatus,
-            validationReport: JSON.stringify({
+            validationReport: toJson({
               files: uploads.length,
               previewGenerated: true,
               checksumsVerified: true,
@@ -430,7 +417,7 @@ export class CatalogService {
             transpositionChromatic: part.transpositionChromatic,
             transpositionOctave: part.transpositionOctave,
             supportsTablature: part.supportsTablature,
-            tuning: JSON.stringify(part.tuning),
+            tuning: toJson(part.tuning),
             sortOrder: index + 1,
           };
           await tx.editionPart.upsert({
@@ -440,7 +427,10 @@ export class CatalogService {
           });
         }
 
-        await tx.edition.update({ where: { id: editionId }, data: { status: "draft" } });
+        await tx.edition.update({
+          where: { id: editionId },
+          data: { status: "draft" },
+        });
         await tx.work.update({
           where: { id: edition.workId },
           data: { status: "draft", reviewNote: null, submittedAt: null },
@@ -477,15 +467,11 @@ export class CatalogService {
     const validVersion = work!.editions.some((edition) =>
       edition.versions.some(
         (version) =>
-          ["valid", "warning"].includes(version.validationStatus) &&
-          version.assets.some((asset) => asset.code === "score-full") &&
-          version.assets.some((asset) => asset.code === "score-preview"),
+          ["valid", "warning"].includes(version.validationStatus) && version.assets.some((asset) => asset.code === "score-full") && version.assets.some((asset) => asset.code === "score-preview"),
       ),
     );
     if (!validVersion) {
-      throw new BadRequestException(
-        "La obra necesita una version MusicXML publicable. Corrige primero los diagnosticos bloqueantes.",
-      );
+      throw new BadRequestException("La obra necesita una version MusicXML publicable. Corrige primero los diagnosticos bloqueantes.");
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -520,13 +506,9 @@ export class CatalogService {
     }
 
     const edition = work.editions.find((item) => item.isDefault) ?? work.editions[0];
-    const version = edition?.versions.find((item) =>
-      ["valid", "warning"].includes(item.validationStatus),
-    );
+    const version = edition?.versions.find((item) => ["valid", "warning"].includes(item.validationStatus));
     if (!edition || !version) {
-      throw new BadRequestException(
-        "No existe una version publicable; los diagnosticos bloqueantes deben corregirse.",
-      );
+      throw new BadRequestException("No existe una version publicable; los diagnosticos bloqueantes deben corregirse.");
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -570,7 +552,10 @@ export class CatalogService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      await tx.edition.updateMany({ where: { workId }, data: { status: "blocked" } });
+      await tx.edition.updateMany({
+        where: { workId },
+        data: { status: "blocked" },
+      });
       return tx.work.update({
         where: { id: workId },
         data: {
@@ -582,7 +567,9 @@ export class CatalogService {
         include: workspaceInclude,
       });
     });
-    await this.audit(user.id, "catalog.work.blocked", "Work", workId, { reason: note });
+    await this.audit(user.id, "catalog.work.blocked", "Work", workId, {
+      reason: note,
+    });
     return { work: this.serializeWorkspace(updated) };
   }
 
@@ -599,7 +586,10 @@ export class CatalogService {
   async metadata() {
     const [composers, instruments, licenses, tags] = await this.prisma.$transaction([
       this.prisma.composer.findMany({ orderBy: { name: "asc" } }),
-      this.prisma.instrument.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+      this.prisma.instrument.findMany({
+        where: { isActive: true },
+        orderBy: { name: "asc" },
+      }),
       this.prisma.license.findMany({ orderBy: { name: "asc" } }),
       this.prisma.tag.findMany({ orderBy: { name: "asc" } }),
     ]);
@@ -613,11 +603,7 @@ export class CatalogService {
         visibility: "public",
         ...(query?.trim()
           ? {
-              OR: [
-                { title: { contains: query.trim() } },
-                { composer: { contains: query.trim() } },
-                { instrument: { contains: query.trim() } },
-              ],
+              OR: [{ title: { contains: query.trim() } }, { composer: { contains: query.trim() } }, { instrument: { contains: query.trim() } }],
             }
           : {}),
       },
@@ -645,10 +631,7 @@ export class CatalogService {
 
     const ownsWork = asset.edition.work.ownerId === user.id;
     const isAdmin = user.roles.includes(PlatformRole.Admin);
-    const allowedPublishedDownload =
-      asset.edition.work.status === "published" &&
-      asset.downloadable &&
-      user.permissions.includes(asset.requiredPermission as Permission);
+    const allowedPublishedDownload = asset.edition.work.status === "published" && asset.downloadable && user.permissions.includes(asset.requiredPermission as Permission);
     if (!ownsWork && !isAdmin && !allowedPublishedDownload) {
       throw new ForbiddenException("No tienes permiso para solicitar este asset.");
     }
@@ -656,7 +639,9 @@ export class CatalogService {
       throw new ConflictException("El proveedor de este asset no admite URLs locales.");
     }
 
-    await this.audit(user.id, "asset.url.issued", "Asset", asset.id, { disposition });
+    await this.audit(user.id, "asset.url.issued", "Asset", asset.id, {
+      disposition,
+    });
     return {
       asset: {
         id: asset.id,
@@ -669,14 +654,11 @@ export class CatalogService {
     };
   }
 
-  async openSignedAsset(
-    assetId: string,
-    expires: number,
-    disposition: AssetDisposition,
-    signature: string,
-  ) {
+  async openSignedAsset(assetId: string, expires: number, disposition: AssetDisposition, signature: string) {
     this.signer.verify(assetId, expires, disposition, signature);
-    const asset = await this.prisma.asset.findUnique({ where: { id: assetId } });
+    const asset = await this.prisma.asset.findUnique({
+      where: { id: assetId },
+    });
     if (!asset || asset.storageProvider !== "local") {
       throw new NotFoundException("Asset privado no encontrado.");
     }
@@ -707,10 +689,7 @@ export class CatalogService {
     }
   }
 
-  private assertManageWork(
-    user: SafeUser,
-    work: { ownerId: string } | null,
-  ): asserts work is { ownerId: string } {
+  private assertManageWork(user: SafeUser, work: { ownerId: string } | null): asserts work is { ownerId: string } {
     if (!work) throw new NotFoundException("Obra no encontrada.");
     if (work.ownerId !== user.id && !user.roles.includes(PlatformRole.Admin)) {
       throw new ForbiddenException("No puedes administrar esta obra.");
@@ -721,7 +700,10 @@ export class CatalogService {
     const normalized = base || "obra";
     for (let index = 0; index < 100; index += 1) {
       const slug = index ? normalized + "-" + (index + 1) : normalized;
-      const exists = await this.prisma.work.findUnique({ where: { slug }, select: { id: true } });
+      const exists = await this.prisma.work.findUnique({
+        where: { slug },
+        select: { id: true },
+      });
       if (!exists) return slug;
     }
     return normalized + "-" + randomUUID().slice(0, 8);
@@ -802,7 +784,7 @@ export class CatalogService {
           transpositionChromatic: part.transpositionChromatic,
           transpositionOctave: part.transpositionOctave,
           supportsTablature: part.supportsTablature,
-          tuning: JSON.parse(part.tuning || "[]"),
+          tuning: asJsonArray(part.tuning),
           sortOrder: part.sortOrder,
         })),
         versions: edition.versions.map((version) => this.serializeVersion(version)),
@@ -819,7 +801,7 @@ export class CatalogService {
       sourceFormat: version.sourceFormat,
       status: version.status,
       validationStatus: version.validationStatus,
-      validationReport: JSON.parse(version.validationReport || "{}"),
+      validationReport: asJsonObject(version.validationReport),
       publishedAt: version.publishedAt,
       createdAt: version.createdAt,
       assets: version.assets.map((asset) => ({
@@ -839,20 +821,14 @@ export class CatalogService {
     };
   }
 
-  private async audit(
-    actorId: string,
-    action: string,
-    targetType: string,
-    targetId: string,
-    metadata: Record<string, unknown>,
-  ) {
+  private async audit(actorId: string, action: string, targetType: string, targetId: string, metadata: Record<string, unknown>) {
     await this.prisma.auditLog.create({
       data: {
         actorId,
         action,
         targetType,
         targetId,
-        metadata: JSON.stringify(metadata),
+        metadata: toJson(metadata),
       },
     });
   }

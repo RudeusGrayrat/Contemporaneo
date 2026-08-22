@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -62,7 +62,7 @@ model Profile {
   location    String?
   websiteUrl  String?
   avatarUrl   String?
-  socialLinks String   @default("{}")
+  socialLinks Json     @default("{}")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -141,7 +141,7 @@ model Work {
   visibility     String          @default("public")
   accessTier     String          @default("free")
   status         String          @default("draft")
-  tablatureMock  String          @default("[]")
+  tablatureMock  Json            @default("[]")
   composerId     String?
   licenseId      String?
   reviewNote     String?
@@ -169,33 +169,33 @@ model Work {
 }
 
 model Edition {
-  id               String             @id @default(cuid())
-  workId           String
-  slug             String
-  title            String
-  instrument       String
-  instrumentId     String?
-  accessTier       String             @default("free")
-  status           String             @default("draft")
-  isDefault        Boolean            @default(false)
-  origin           String             @default("manual")
-  editorialStatus  String             @default("authoritative")
-  sourceEditionId  String?
+  id                 String             @id @default(cuid())
+  workId             String
+  slug               String
+  title              String
+  instrument         String
+  instrumentId       String?
+  accessTier         String             @default("free")
+  status             String             @default("draft")
+  isDefault          Boolean            @default(false)
+  origin             String             @default("manual")
+  editorialStatus    String             @default("authoritative")
+  sourceEditionId    String?
   transformationKind String?
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  work             Work               @relation(fields: [workId], references: [id], onDelete: Cascade)
-  sourceEdition    Edition?           @relation("EditionDerivations", fields: [sourceEditionId], references: [id], onDelete: SetNull)
-  derivedEditions  Edition[]          @relation("EditionDerivations")
-  instrumentEntity Instrument?        @relation(fields: [instrumentId], references: [id], onDelete: SetNull)
-  versions         ScoreVersion[]
-  parts            EditionPart[]
-  assets           Asset[]
-  accessPolicies   AccessPolicy[]
-  syncMaps         SyncMap[]
-  progress         PlaybackProgress[]
-  savedLoops       SavedLoop[]
-  annotations      Annotation[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  work               Work               @relation(fields: [workId], references: [id], onDelete: Cascade)
+  sourceEdition      Edition?           @relation("EditionDerivations", fields: [sourceEditionId], references: [id], onDelete: SetNull)
+  derivedEditions    Edition[]          @relation("EditionDerivations")
+  instrumentEntity   Instrument?        @relation(fields: [instrumentId], references: [id], onDelete: SetNull)
+  versions           ScoreVersion[]
+  parts              EditionPart[]
+  assets             Asset[]
+  accessPolicies     AccessPolicy[]
+  syncMaps           SyncMap[]
+  progress           PlaybackProgress[]
+  savedLoops         SavedLoop[]
+  annotations        Annotation[]
 
   @@unique([workId, slug])
   @@index([workId, status])
@@ -210,7 +210,7 @@ model ScoreVersion {
   sourceFormat     String    @default("musicxml")
   status           String    @default("draft")
   validationStatus String    @default("pending")
-  validationReport String    @default("{}")
+  validationReport Json      @default("{}")
   createdById      String?
   publishedAt      DateTime?
   createdAt        DateTime  @default(now())
@@ -225,27 +225,27 @@ model ScoreVersion {
 }
 
 model EditionPart {
-  id                       String   @id @default(cuid())
-  editionId                String
-  code                     String
-  sourceId                 String?
-  name                     String
-  abbreviation             String?
-  instrument               String
-  instrumentSound          String?
-  midiProgram              Int?
-  midiChannel              Int?
-  measureCount             Int      @default(0)
-  staffCount               Int      @default(1)
-  transpositionDiatonic     Int?
-  transpositionChromatic    Int      @default(0)
-  transpositionOctave       Int      @default(0)
-  supportsTablature        Boolean  @default(false)
-  tuning                   String   @default("[]")
-  sortOrder                Int      @default(0)
-  createdAt                DateTime @default(now())
-  updatedAt                DateTime @default(now()) @updatedAt
-  edition                  Edition  @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  id                     String   @id @default(cuid())
+  editionId              String
+  code                   String
+  sourceId               String?
+  name                   String
+  abbreviation           String?
+  instrument             String
+  instrumentSound        String?
+  midiProgram            Int?
+  midiChannel            Int?
+  measureCount           Int      @default(0)
+  staffCount             Int      @default(1)
+  transpositionDiatonic  Int?
+  transpositionChromatic Int      @default(0)
+  transpositionOctave    Int      @default(0)
+  supportsTablature      Boolean  @default(false)
+  tuning                 Json     @default("[]")
+  sortOrder              Int      @default(0)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @default(now()) @updatedAt
+  edition                Edition  @relation(fields: [editionId], references: [id], onDelete: Cascade)
 
   @@unique([editionId, code])
   @@index([editionId, sortOrder])
@@ -269,7 +269,7 @@ model Asset {
   isOriginal         Boolean       @default(true)
   isPreview          Boolean       @default(false)
   validationStatus   String        @default("pending")
-  validationReport   String        @default("{}")
+  validationReport   Json          @default("{}")
   processingStatus   String        @default("ready")
   scanStatus         String        @default("not_configured")
   createdAt          DateTime      @default(now())
@@ -304,7 +304,7 @@ model SyncMap {
   editionId      String
   scoreVersionId String
   mediaAssetId   String
-  points         String       @default("[]")
+  points         Json         @default("[]")
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   edition        Edition      @relation(fields: [editionId], references: [id], onDelete: Cascade)
@@ -322,7 +322,7 @@ model PlaybackProgress {
   positionMs        Int      @default(0)
   tickPosition      Int      @default(0)
   playbackSpeed     Float    @default(1)
-  selectedPartCodes String   @default("[]")
+  selectedPartCodes Json     @default("[]")
   updatedAt         DateTime @updatedAt
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   edition           Edition  @relation(fields: [editionId], references: [id], onDelete: Cascade)
@@ -388,7 +388,7 @@ model MembershipPlan {
   billingInterval String         @default("month")
   tier            String
   isActive        Boolean        @default(true)
-  features        String         @default("[]")
+  features        Json           @default("[]")
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   subscriptions   Subscription[]
@@ -475,7 +475,7 @@ model AuditLog {
   action     String
   targetType String
   targetId   String?
-  metadata   String   @default("{}")
+  metadata   Json     @default("{}")
   ipHash     String?
   createdAt  DateTime @default(now())
   actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)

@@ -12,3 +12,7 @@ prisma/dev.db
 prisma/dev.db-journal
 /storage/
 prisma/*.backup-*
+
+# Database backups never belong in Git
+*.dump
+*.sql.gz

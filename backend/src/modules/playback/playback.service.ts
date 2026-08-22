@@ -52,51 +52,30 @@ export class PlaybackService {
     }
 
     const availableEditions = work.editions.filter((item) => {
-      const isEditionVisible = canManage
-        ? item.status !== "blocked"
-        : isPublic && item.status === "published";
-      const hasPlayableVersion = item.versions.some((version) =>
-        canManage
-          ? version.validationStatus === "valid" && version.status !== "archived"
-          : version.status === "published",
-      );
+      const isEditionVisible = canManage ? item.status !== "blocked" : isPublic && item.status === "published";
+      const hasPlayableVersion = item.versions.some((version) => (canManage ? version.validationStatus === "valid" && version.status !== "archived" : version.status === "published"));
       return isEditionVisible && hasPlayableVersion;
     });
-    const edition = editionId
-      ? availableEditions.find((item) => item.id === editionId || item.slug === editionId)
-      : availableEditions[0];
+    const edition = editionId ? availableEditions.find((item) => item.id === editionId || item.slug === editionId) : availableEditions[0];
     if (editionId && !edition) {
       throw new NotFoundException("La edicion solicitada no esta disponible.");
     }
-    const scoreVersion = edition?.versions.find((item) =>
-      canManage
-        ? item.validationStatus === "valid" && item.status !== "archived"
-        : item.status === "published",
-    );
+    const scoreVersion = edition?.versions.find((item) => (canManage ? item.validationStatus === "valid" && item.status !== "archived" : item.status === "published"));
     if (!edition || !scoreVersion) {
       throw new NotFoundException("La obra no tiene una edicion reproducible disponible.");
     }
 
-    const canPlayFull =
-      canManage ||
-      (edition.accessTier === "free"
-        ? viewer.permissions.includes(Permission.ContentPlayFree)
-        : viewer.permissions.includes(Permission.ContentPlayPremium));
+    const canPlayFull = canManage || (edition.accessTier === "free" ? viewer.permissions.includes(Permission.ContentPlayFree) : viewer.permissions.includes(Permission.ContentPlayPremium));
 
     const previewAsset = scoreVersion.assets.find((asset) => asset.code === "score-preview");
     const fullAsset = scoreVersion.assets.find((asset) => asset.code === "score-full");
-    const selectedAsset = canPlayFull ? fullAsset ?? previewAsset : previewAsset;
+    const selectedAsset = canPlayFull ? (fullAsset ?? previewAsset) : previewAsset;
 
-    if (
-      !selectedAsset ||
-      (!canManage && !this.hasPermission(selectedAsset.requiredPermission, viewer.permissions))
-    ) {
+    if (!selectedAsset || (!canManage && !this.hasPermission(selectedAsset.requiredPermission, viewer.permissions))) {
       throw new ForbiddenException("No tienes acceso a una version reproducible de esta obra.");
     }
 
-    const previewPolicy = edition.accessPolicies.find(
-      (policy) => policy.capability === "play" && policy.audience === "guest",
-    );
+    const previewPolicy = edition.accessPolicies.find((policy) => policy.capability === "play" && policy.audience === "guest");
 
     return {
       manifestVersion: 3,
@@ -159,7 +138,7 @@ export class PlaybackService {
         transpositionChromatic: part.transpositionChromatic,
         transpositionOctave: part.transpositionOctave,
         supportsTablature: part.supportsTablature,
-        tuning: JSON.parse(part.tuning || "[]"),
+        tuning: Array.isArray(part.tuning) ? part.tuning : [],
         sortOrder: part.sortOrder,
       })),
       source: {
@@ -176,11 +155,7 @@ export class PlaybackService {
         canSaveProgress: Boolean(user),
         canCreateLoops: Boolean(user),
         canAnnotate: Boolean(user),
-        canDownload: scoreVersion.assets.some(
-          (asset) =>
-            asset.downloadable &&
-            (canManage || this.hasPermission(asset.requiredPermission, viewer.permissions)),
-        ),
+        canDownload: scoreVersion.assets.some((asset) => asset.downloadable && (canManage || this.hasPermission(asset.requiredPermission, viewer.permissions))),
         canManage,
       },
       limitation: canPlayFull
@@ -206,10 +181,7 @@ export class PlaybackService {
     const ownsWork = user?.id === asset.edition.work.ownerId;
     const isAdmin = viewer.roles.includes(PlatformRole.Admin);
     const canManage = ownsWork || isAdmin;
-    const isPublished =
-      asset.edition.work.status === "published" &&
-      asset.edition.status === "published" &&
-      asset.scoreVersion?.status === "published";
+    const isPublished = asset.edition.work.status === "published" && asset.edition.status === "published" && asset.scoreVersion?.status === "published";
 
     if (!isPublished && !canManage) {
       throw new NotFoundException("Asset musical no encontrado.");
@@ -232,7 +204,11 @@ export class PlaybackService {
       throw new NotFoundException("El archivo musical no esta disponible.");
     }
 
-    return { ...asset, stream: createReadStream(absolutePath), actualSize: asset.sizeBytes };
+    return {
+      ...asset,
+      stream: createReadStream(absolutePath),
+      actualSize: asset.sizeBytes,
+    };
   }
 
   private hasPermission(requiredPermission: string, permissions: Permission[]) {
