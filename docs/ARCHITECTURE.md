@@ -78,9 +78,9 @@ Flujo:
 6. `frontend/middleware.ts` valida firma y expiracion del JWT antes de entrar a `/mi-cuenta` o `/admin`.
 7. `/admin` exige rol `admin`; usuarios normales son enviados a `/mi-cuenta`.
 
-Regla de desarrollo: si `ADMIN_EMAIL` no esta definido, el primer usuario registrado se convierte en `admin`. Los siguientes usuarios son `student`.
+El administrador se crea exclusivamente mediante el seed y las variables `ADMIN_*`. El registro publico siempre crea una cuenta normal y nunca concede privilegios administrativos.
 
-Esta base usa Prisma con SQLite en desarrollo. El schema ya modela usuarios, perfiles, obras, recursos logicos, planes, suscripciones, creadores, comentarios, favoritos, descargas y notificaciones.
+La aplicacion usa Prisma con PostgreSQL en desarrollo y produccion. El schema y las migraciones versionadas modelan usuarios, perfiles, obras, recursos, planes, suscripciones, creadores, comentarios, favoritos, descargas y notificaciones.
 
 ## Backend NestJS actual
 
@@ -157,9 +157,9 @@ Comportamiento esperado:
 La persistencia nueva vive en Prisma:
 
 - Schema: `backend/prisma/schema.prisma`.
-- DB local ignorada por git: `backend/prisma/dev.db`.
+- PostgreSQL mediante Prisma; schema y migraciones versionados, datos y credenciales fuera de Git.
 - Servicio Nest: `backend/src/database/prisma.service.ts`.
-- Seed inicial: `backend/src/database/platform-seed.service.ts`.
+- Seed idempotente explicito: `backend/src/database/platform-seed.service.ts` y `backend/src/seed.ts`.
 
 Modelos principales:
 

@@ -76,14 +76,11 @@ Publico y assets:
 - GET /api/content-assets/:assetId/file?...
 - GET /api/playback/works/:slug/manifest
 
-## Migraciones locales
+## Persistencia y migraciones
 
-pnpm db:sync calcula un diff incremental. Si la base existe:
+PostgreSQL es la base unica para desarrollo y produccion. `prisma/migrations` se versiona
+y `pnpm db:deploy` aplica el historial en el VPS. El seed se ejecuta despues de migrar y
+solo crea datos base idempotentes.
 
-- ejecuta PRAGMA integrity_check;
-- crea un backup timestamped;
-- aplica SQL dentro de una transaccion;
-- ejecuta foreign_key_check e integrity_check;
-- revierte al detectar un error.
-
-pnpm db:reset sigue siendo deliberadamente destructivo.
+Los metadatos de assets viven en PostgreSQL, pero los objetos privados viven en
+`storage/private`. Una restauracion completa necesita backup de ambos.
