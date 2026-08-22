@@ -1,141 +1,69 @@
-﻿import { Controller, Get, Param, Req } from "@nestjs/common";
+import { Controller, Get, Param, Req } from "@nestjs/common";
 import { Request } from "express";
-import { JwtService } from "../auth/jwt.service";
-import { UsersRepository } from "../users/users.repository";
 import { Permission, PlatformRole, SafeUser } from "../../common/types/auth.types";
 import { rolePermissions } from "../../common/types/permissions.map";
-
-type DemoResource = {
-  id: string;
-  title: string;
-  kind: "preview" | "playback" | "download" | "workspace";
-  access: "free" | "registered" | "premium" | "creator" | "admin";
-  requiredPermission: Permission;
-  description: string;
-};
-
-const demoWork = {
-  id: "work-demo-001",
-  slug: "contemporaneo-demo",
-  title: "Estudio Contemporaneo Demo",
-  composer: "Contemporaneo",
-  arranger: "Administrador Contemporaneo",
-  instrument: "Guitarra / Piano",
-  level: "Intermedio",
-  tempo: 86,
-  key: "Am",
-  timeSignature: "4/4",
-  summary:
-    "Obra falsa para probar permisos del visor: invitado, usuario registrado, miembro premium, creador y admin.",
-  tablatureLines: [
-    "e|-----------0-----------|-----------0-----------|",
-    "B|--------1-----1--------|--------1-----1--------|",
-    "G|-----2-----------2-----|-----0-----------0-----|",
-    "D|--2-----------------2--|--2-----------------2--|",
-    "A|0----------------------|3----------------------|",
-    "E|-----------------------|-----------------------|",
-  ],
-};
-
-const demoResources: DemoResource[] = [
-  {
-    id: "preview-score",
-    title: "Vista previa de tablatura",
-    kind: "preview",
-    access: "free",
-    requiredPermission: Permission.ContentPreview,
-    description: "Todos pueden ver esta vista para entender el arreglo.",
-  },
-  {
-    id: "free-playback",
-    title: "Reproducir fragmento gratis",
-    kind: "playback",
-    access: "free",
-    requiredPermission: Permission.ContentPlayFree,
-    description: "Playback simulado del primer fragmento.",
-  },
-  {
-    id: "free-pdf",
-    title: "Descargar PDF gratis",
-    kind: "download",
-    access: "free",
-    requiredPermission: Permission.ContentDownloadFree,
-    description: "Descarga demo gratuita.",
-  },
-  {
-    id: "premium-playback",
-    title: "Reproducir obra completa",
-    kind: "playback",
-    access: "premium",
-    requiredPermission: Permission.ContentPlayPremium,
-    description: "Disponible para miembros o admin.",
-  },
-  {
-    id: "premium-pack",
-    title: "Descargar pack premium",
-    kind: "download",
-    access: "premium",
-    requiredPermission: Permission.ContentDownloadPremium,
-    description: "Incluye PDF, MusicXML, MIDI y backing track simulado.",
-  },
-  {
-    id: "creator-studio",
-    title: "Editar como creador",
-    kind: "workspace",
-    access: "creator",
-    requiredPermission: Permission.CreatorUpload,
-    description: "Zona de carga/edicion para creadores aprobados.",
-  },
-  {
-    id: "admin-tools",
-    title: "Herramientas admin",
-    kind: "workspace",
-    access: "admin",
-    requiredPermission: Permission.AdminManageContent,
-    description: "Publicar, bloquear, cambiar permisos y revisar ventas.",
-  },
-];
+import { PrismaService } from "../../database/prisma.service";
+import { JwtService } from "../auth/jwt.service";
+import { UsersRepository } from "../users/users.repository";
 
 @Controller("content")
 export class ContentController {
   constructor(
     private readonly jwtService: JwtService,
     private readonly usersRepository: UsersRepository,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Get("free")
-  freeContent() {
+  async freeContent() {
+    const works = await this.prisma.work.findMany({
+      where: { visibility: "public", status: "published" },
+      orderBy: { createdAt: "desc" },
+      take: 24,
+    });
+
     return {
-      items: [
-        {
-          id: demoWork.id,
-          slug: demoWork.slug,
-          title: demoWork.title,
-          access: "free",
-          canPlay: true,
-          canDownload: true,
-        },
-      ],
+      items: works.map((work) => ({
+        id: work.id,
+        slug: work.slug,
+        title: work.title,
+        access: work.accessTier,
+        canPlay: true,
+        canDownload: work.accessTier === "free" || work.accessTier === "mixed",
+      })),
     };
   }
 
   @Get("works/:slug")
-  getWork(@Param("slug") slug: string, @Req() request: Request) {
-    const user = this.resolveUserFromRequest(request);
+  async getWork(@Param("slug") slug: string, @Req() request: Request) {
+    const user = await this.resolveUserFromRequest(request);
     const viewer = this.resolveViewer(user);
+    const work = await this.prisma.work.findUnique({
+      where: { slug },
+      include: { resources: { orderBy: { sortOrder: "asc" } } },
+    });
 
-    if (slug !== demoWork.slug) {
-      return {
-        work: null,
-        viewer,
-        resources: [],
-      };
+    if (!work) {
+      return { work: null, viewer, resources: [] };
     }
 
     return {
-      work: demoWork,
+      work: {
+        id: work.id,
+        slug: work.slug,
+        title: work.title,
+        composer: work.composer,
+        arranger: work.arranger,
+        instrument: work.instrument,
+        level: work.level,
+        tempo: work.tempo,
+        key: work.musicalKey,
+        timeSignature: work.timeSignature,
+        summary: work.summary,
+        tablatureLines: JSON.parse(work.tablatureMock) as string[],
+      },
       viewer,
-      resources: demoResources.map((resource) => this.resolveResource(resource, viewer.permissions)),
+      resources: work.resources.map((resource) => this.resolveResource(resource, viewer.permissions)),
       simulatedActions: {
         play: "Este boton luego conectara con el motor real de audio/MIDI.",
         download: "Este boton luego entregara archivos reales segun licencia y compra.",
@@ -144,14 +72,14 @@ export class ContentController {
     };
   }
 
-  private resolveUserFromRequest(request: Request): SafeUser | null {
+  private async resolveUserFromRequest(request: Request): Promise<SafeUser | null> {
     const authorization = request.headers.authorization;
     const [scheme, token] = String(authorization ?? "").split(" ");
     if (scheme !== "Bearer" || !token) return null;
 
     try {
       const payload = this.jwtService.verify(token);
-      const user = this.usersRepository.findById(payload.sub);
+      const user = await this.usersRepository.findById(payload.sub);
       return user ? this.usersRepository.toSafeUser(user) : null;
     } catch {
       return null;
@@ -172,29 +100,47 @@ export class ContentController {
     };
   }
 
-  private resolveResource(resource: DemoResource, permissions: Permission[]) {
-    const allowed = permissions.includes(resource.requiredPermission);
+  private resolveResource(
+    resource: {
+      id: string;
+      code: string;
+      title: string;
+      kind: string;
+      access: string;
+      requiredPermission: string;
+      description: string;
+    },
+    permissions: Permission[],
+  ) {
+    const requiredPermission = resource.requiredPermission as Permission;
+    const allowed = permissions.includes(requiredPermission);
+
     return {
-      ...resource,
+      id: resource.code,
+      title: resource.title,
+      kind: resource.kind,
+      access: resource.access,
+      requiredPermission,
+      description: resource.description,
       allowed,
-      actionLabel: this.getActionLabel(resource),
-      lockedReason: allowed ? null : this.getLockedReason(resource),
-      mockUrl: allowed ? `/mock-downloads/${resource.id}` : null,
+      actionLabel: this.getActionLabel(resource.kind),
+      lockedReason: allowed ? null : this.getLockedReason(resource.access),
+      mockUrl: allowed ? `/mock-downloads/${resource.code}` : null,
     };
   }
 
-  private getActionLabel(resource: DemoResource) {
-    if (resource.kind === "download") return "Descargar";
-    if (resource.kind === "playback") return "Reproducir";
-    if (resource.kind === "workspace") return "Abrir herramienta";
+  private getActionLabel(kind: string) {
+    if (kind === "download") return "Descargar";
+    if (kind === "playback") return "Reproducir";
+    if (kind === "workspace") return "Abrir herramienta";
     return "Ver";
   }
 
-  private getLockedReason(resource: DemoResource) {
-    if (resource.access === "registered") return "Crea una cuenta para desbloquear este recurso.";
-    if (resource.access === "premium") return "Necesitas una membresia activa para este recurso.";
-    if (resource.access === "creator") return "Necesitas modo creador aprobado. No depende de la membresia.";
-    if (resource.access === "admin") return "Solo admin puede usar esta herramienta.";
+  private getLockedReason(access: string) {
+    if (access === "registered") return "Crea una cuenta para desbloquear este recurso.";
+    if (access === "premium") return "Necesitas una membresia activa para este recurso.";
+    if (access === "creator") return "Necesitas modo creador aprobado. No depende de la membresia.";
+    if (access === "admin") return "Solo admin puede usar esta herramienta.";
     return "No tienes permiso para este recurso.";
   }
 }

@@ -1,6 +1,5 @@
-﻿import { Injectable } from "@nestjs/common";
-import { randomUUID } from "crypto";
-import { JsonDatabaseService } from "../../database/json-database.service";
+import { Injectable } from "@nestjs/common";
+import { PrismaService } from "../../database/prisma.service";
 import {
   CreatorStatus,
   PlatformRole,
@@ -10,76 +9,119 @@ import {
 } from "../../common/types/auth.types";
 import { resolvePermissions } from "../../common/types/permissions.map";
 
+type StoredUserInput = {
+  email: string;
+  username: string;
+  displayName: string;
+  passwordHash: string;
+  roles?: PlatformRole[];
+  subscriptionTier?: SubscriptionTier;
+  creatorStatus?: CreatorStatus;
+};
+
 @Injectable()
 export class UsersRepository {
-  private readonly collection = "users";
+  constructor(private readonly prisma: PrismaService) {}
 
-  constructor(private readonly database: JsonDatabaseService) {}
+  async findAll() {
+    const users = await this.prisma.user.findMany({
+      include: { roles: true },
+      orderBy: { createdAt: "asc" },
+    });
 
-  findAll() {
-    return this.database.readCollection<StoredUser[]>(this.collection, []);
+    return users.map((user) => this.toStoredUser(user));
   }
 
-  saveAll(users: StoredUser[]) {
-    this.database.writeCollection(this.collection, users);
+  async findById(id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id }, include: { roles: true } });
+    return user ? this.toStoredUser(user) : null;
   }
 
-  findById(id: string) {
-    return this.findAll().find((user) => user.id === id) ?? null;
+  async findByEmail(email: string) {
+    const user = await this.prisma.user.findUnique({ where: { email }, include: { roles: true } });
+    return user ? this.toStoredUser(user) : null;
   }
 
-  findByEmail(email: string) {
-    return this.findAll().find((user) => user.email === email) ?? null;
+  async findByUsername(username: string) {
+    const user = await this.prisma.user.findUnique({ where: { username }, include: { roles: true } });
+    return user ? this.toStoredUser(user) : null;
   }
 
-  findByUsername(username: string) {
-    return this.findAll().find((user) => user.username === username) ?? null;
-  }
-
-  create(input: {
-    email: string;
-    username: string;
-    displayName: string;
-    passwordHash: string;
-    roles?: PlatformRole[];
-    subscriptionTier?: SubscriptionTier;
-    creatorStatus?: CreatorStatus;
-  }) {
-    const now = new Date().toISOString();
+  async create(input: StoredUserInput) {
     const roles = input.roles ?? [PlatformRole.User];
-    const user: StoredUser = {
-      id: randomUUID(),
-      email: input.email,
-      username: input.username,
-      displayName: input.displayName,
-      passwordHash: input.passwordHash,
-      roles,
-      subscriptionTier: input.subscriptionTier ?? SubscriptionTier.Free,
-      creatorStatus: input.creatorStatus ?? CreatorStatus.None,
-      permissions: resolvePermissions(roles),
-      createdAt: now,
-      updatedAt: now,
-    };
+    const user = await this.prisma.user.create({
+      data: {
+        email: input.email,
+        username: input.username,
+        displayName: input.displayName,
+        passwordHash: input.passwordHash,
+        subscriptionTier: input.subscriptionTier ?? SubscriptionTier.Free,
+        creatorStatus: input.creatorStatus ?? CreatorStatus.None,
+        roles: { create: roles.map((role) => ({ role })) },
+        profile: { create: { headline: null, bio: null } },
+      },
+      include: { roles: true },
+    });
 
-    const users = this.findAll();
-    users.push(user);
-    this.saveAll(users);
-    return user;
+    return this.toStoredUser(user);
   }
 
-  update(userId: string, updater: (user: StoredUser) => StoredUser) {
-    const users = this.findAll();
-    const index = users.findIndex((user) => user.id === userId);
-    if (index === -1) return null;
+  async update(userId: string, updater: (user: StoredUser) => StoredUser) {
+    const current = await this.findById(userId);
+    if (!current) return null;
 
-    users[index] = { ...updater(users[index]), updatedAt: new Date().toISOString() };
-    users[index].permissions = resolvePermissions(users[index].roles);
-    this.saveAll(users);
-    return users[index];
+    const next = updater(current);
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        email: next.email,
+        username: next.username,
+        displayName: next.displayName,
+        passwordHash: next.passwordHash,
+        subscriptionTier: next.subscriptionTier,
+        creatorStatus: next.creatorStatus,
+        roles: {
+          deleteMany: {},
+          create: next.roles.map((role) => ({ role })),
+        },
+      },
+      include: { roles: true },
+    });
+
+    return this.toStoredUser(user);
   }
 
   toSafeUser(user: StoredUser): SafeUser {
     const { passwordHash: _passwordHash, ...safeUser } = user;
     return safeUser;
+  }
+
+  private toStoredUser(user: {
+    id: string;
+    email: string;
+    username: string;
+    displayName: string;
+    passwordHash: string;
+    subscriptionTier: string;
+    creatorStatus: string;
+    createdAt: Date;
+    updatedAt: Date;
+    roles: { role: string }[];
+  }): StoredUser {
+    const roles = user.roles.map((role) => role.role as PlatformRole);
+
+    return {
+      id: user.id,
+      email: user.email,
+      username: user.username,
+      displayName: user.displayName,
+      passwordHash: user.passwordHash,
+      roles,
+      subscriptionTier: user.subscriptionTier as SubscriptionTier,
+      creatorStatus: user.creatorStatus as CreatorStatus,
+      permissions: resolvePermissions(roles),
+      createdAt: user.createdAt.toISOString(),
+      updatedAt: user.updatedAt.toISOString(),
+    };
   }
 }

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
 import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
 import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
+import LibraryMusicOutlinedIcon from "@mui/icons-material/LibraryMusicOutlined";
 import NotificationsNoneOutlinedIcon from "@mui/icons-material/NotificationsNoneOutlined";
 import PersonAddAltOutlinedIcon from "@mui/icons-material/PersonAddAltOutlined";
 import PersonOutlineOutlinedIcon from "@mui/icons-material/PersonOutlineOutlined";
@@ -37,6 +38,7 @@ export default function Nav() {
 
   const isAuthPage = pathname === "/login" || pathname === "/registro";
   const isAdmin = user?.roles.includes("admin") ?? false;
+  const isCreator = user?.roles.includes("creator") ?? false;
 
   useEffect(() => {
     let isMounted = true;
@@ -171,6 +173,17 @@ export default function Nav() {
                         <SettingsOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
                         Configuracion
                       </Link>
+                      {isCreator || isAdmin ? (
+                        <Link
+                          className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
+                          href="/studio"
+                          onClick={() => setIsMenuOpen(false)}
+                          role="menuitem"
+                        >
+                          <LibraryMusicOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
+                          Creator Studio
+                        </Link>
+                      ) : null}
                       {isAdmin ? (
                         <Link
                           className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"

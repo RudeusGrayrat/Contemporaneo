@@ -1,4 +1,4 @@
-﻿import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "../../modules/auth/jwt.service";
 import { UsersRepository } from "../../modules/users/users.repository";
 import { AuthenticatedRequest } from "../types/auth.types";
@@ -10,13 +10,13 @@ export class JwtAuthGuard implements CanActivate {
     private readonly usersRepository: UsersRepository,
   ) {}
 
-  canActivate(context: ExecutionContext) {
+  async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = this.extractBearerToken(request.headers.authorization);
     if (!token) throw new UnauthorizedException("Sesion requerida.");
 
     const payload = this.jwtService.verify(token);
-    const user = this.usersRepository.findById(payload.sub);
+    const user = await this.usersRepository.findById(payload.sub);
     if (!user) throw new UnauthorizedException("Usuario no encontrado.");
 
     request.user = this.usersRepository.toSafeUser(user);

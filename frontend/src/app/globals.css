@@ -25,3 +25,25 @@ body {
 a {
   text-decoration: none;
 }
+.alphatab-score {
+  min-width: 0;
+  color: #201816;
+}
+
+.alphatab-score .at-cursor-bar {
+  background: rgba(168, 90, 55, 0.12);
+}
+
+.alphatab-score .at-selection div {
+  background: rgba(168, 90, 55, 0.18);
+}
+
+.alphatab-score .at-cursor-beat {
+  background: #9a5032;
+  width: 3px;
+}
+
+.alphatab-score .at-highlight * {
+  fill: #9a5032;
+  stroke: #9a5032;
+}

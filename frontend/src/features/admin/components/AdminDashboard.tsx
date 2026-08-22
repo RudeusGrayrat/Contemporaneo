@@ -1,5 +1,6 @@
-﻿"use client";
+"use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -45,9 +46,14 @@ export default function AdminDashboard() {
             Gestiona obras, usuarios, ventas, pedidos personalizados y moderacion desde una zona privada.
           </p>
         </div>
-        <button className="rounded-xl border border-white/15 px-5 py-3 font-bold text-[#ead8ca]" onClick={logout}>
-          Cerrar sesion
-        </button>
+        <div className="flex gap-3">
+          <Link href="/studio" className="rounded-lg bg-[#e6b99f] px-5 py-3 font-bold text-[#201816]">
+            Gestionar contenido
+          </Link>
+          <button className="rounded-lg border border-white/15 px-5 py-3 font-bold text-[#ead8ca]" onClick={logout}>
+            Cerrar sesion
+          </button>
+        </div>
       </div>
 
       <div className="mt-10 grid gap-4 md:grid-cols-4">

@@ -1,4 +1,4 @@
-﻿import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { SafeUser } from "../../common/types/auth.types";
 import { UsersRepository } from "../users/users.repository";
 import { UsersService } from "../users/users.service";
@@ -20,8 +20,8 @@ export class AuthService {
     const email = dto.email.trim().toLowerCase();
     const username = this.normalizeUsername(dto.username);
 
-    if (this.usersRepository.findByEmail(email)) throw new ConflictException("Ya existe una cuenta con ese correo.");
-    if (this.usersRepository.findByUsername(username)) throw new ConflictException("Ese usuario ya esta tomado.");
+    if (await this.usersRepository.findByEmail(email)) throw new ConflictException("Ya existe una cuenta con ese correo.");
+    if (await this.usersRepository.findByUsername(username)) throw new ConflictException("Ese usuario ya esta tomado.");
 
     const user = await this.usersService.createUser({
       email,
@@ -35,7 +35,7 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const email = dto.email.trim().toLowerCase();
-    const user = this.usersRepository.findByEmail(email);
+    const user = await this.usersRepository.findByEmail(email);
     if (!user) throw new UnauthorizedException("Credenciales invalidas.");
 
     const isPasswordValid = await this.passwordService.verify(dto.password, user.passwordHash);

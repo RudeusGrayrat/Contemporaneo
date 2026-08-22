@@ -1,4 +1,4 @@
-﻿import { Controller, Get, Param, Patch, UseGuards } from "@nestjs/common";
+import { Controller, Get, Param, Patch, UseGuards } from "@nestjs/common";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../../common/guards/roles.guard";
@@ -12,8 +12,8 @@ export class AdminController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get("summary")
-  summary() {
-    const users = this.usersService.findAllSafe();
+  async summary() {
+    const users = await this.usersService.findAllSafe();
     return {
       metrics: {
         users: users.length,
@@ -26,19 +26,19 @@ export class AdminController {
   }
 
   @Get("users")
-  users() {
-    return { users: this.usersService.findAllSafe() };
+  async users() {
+    return { users: await this.usersService.findAllSafe() };
   }
 
   @Patch("users/:id/member")
-  grantMember(@Param("id") id: string) {
-    const user = this.usersService.grantMember(id, SubscriptionTier.Plus);
+  async grantMember(@Param("id") id: string) {
+    const user = await this.usersService.grantMember(id, SubscriptionTier.Plus);
     return { user };
   }
 
   @Patch("users/:id/creator")
-  activateCreator(@Param("id") id: string) {
-    const user = this.usersService.activateCreator(id);
+  async activateCreator(@Param("id") id: string) {
+    const user = await this.usersService.activateCreator(id);
     return { user };
   }
 }

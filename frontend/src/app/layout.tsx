@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-// @ts-ignore
 import "./globals.css";
 import Nav from "./_components/Nav/Nav";
 

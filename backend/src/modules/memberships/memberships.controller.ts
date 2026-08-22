@@ -1,30 +1,28 @@
-﻿import { Controller, Get } from "@nestjs/common";
+import { Controller, Get } from "@nestjs/common";
+import { PrismaService } from "../../database/prisma.service";
 
 @Controller("memberships")
 export class MembershipsController {
+  constructor(private readonly prisma: PrismaService) {}
+
   @Get("plans")
-  plans() {
+  async plans() {
+    const plans = await this.prisma.membershipPlan.findMany({
+      where: { isActive: true },
+      orderBy: { priceCents: "asc" },
+    });
+
     return {
-      plans: [
-        {
-          id: "free",
-          name: "Gratis",
-          priceCents: 0,
-          permissions: ["preview", "play_free", "download_free"],
-        },
-        {
-          id: "plus",
-          name: "Plus",
-          priceCents: 1900,
-          permissions: ["premium_play", "limited_premium_downloads", "comments"],
-        },
-        {
-          id: "pro",
-          name: "Pro",
-          priceCents: 3900,
-          permissions: ["premium_play", "premium_downloads", "workspace_tools", "priority_requests"],
-        },
-      ],
+      plans: plans.map((plan) => ({
+        id: plan.code,
+        name: plan.name,
+        description: plan.description,
+        priceCents: plan.priceCents,
+        currency: plan.currency,
+        billingInterval: plan.billingInterval,
+        tier: plan.tier,
+        features: JSON.parse(plan.features) as string[],
+      })),
       note: "Creator mode is not a membership plan. It is a monetization capability granted separately.",
     };
   }

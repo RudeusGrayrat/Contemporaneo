@@ -64,7 +64,6 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      console.log("Login response:", response);
       const data = (await response.json()) as AuthResponse;
       if (!response.ok || !data.user) {
         setError(data.error || "No se pudo completar la accion.");

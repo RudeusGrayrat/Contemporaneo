@@ -1,5 +1,5 @@
 const nombre: string = "Dashboard";
-let apellido: string = "Perez";
+const apellido: string = "Perez";
 //------------------
 // Así se usa type, se define una estructura con un nombre y luego se puede usar para crear objetos de ese tipo.
 type Persona = {

@@ -1,33 +1,28 @@
-import { Injectable, OnModuleInit } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
+import { Injectable } from "@nestjs/common";
 import { CreatorStatus, PlatformRole, SubscriptionTier } from "../../common/types/auth.types";
 import { PasswordService } from "../auth/password.service";
 import { UsersRepository } from "./users.repository";
 
 @Injectable()
-export class UsersService implements OnModuleInit {
+export class UsersService {
   constructor(
     private readonly usersRepository: UsersRepository,
     private readonly passwordService: PasswordService,
-    private readonly configService: ConfigService,
   ) {}
 
-  onModuleInit() {
-    this.ensureDefaultAdmin();
+  async findAllSafe() {
+    const users = await this.usersRepository.findAll();
+    return users.map((user) => this.usersRepository.toSafeUser(user));
   }
 
-  findAllSafe() {
-    return this.usersRepository.findAll().map((user) => this.usersRepository.toSafeUser(user));
-  }
-
-  findSafeById(id: string) {
-    const user = this.usersRepository.findById(id);
+  async findSafeById(id: string) {
+    const user = await this.usersRepository.findById(id);
     return user ? this.usersRepository.toSafeUser(user) : null;
   }
 
   async createUser(input: { email: string; username: string; displayName: string; password: string }) {
     const passwordHash = await this.passwordService.hash(input.password);
-    const user = this.usersRepository.create({
+    const user = await this.usersRepository.create({
       ...input,
       passwordHash,
       roles: [PlatformRole.User],
@@ -38,40 +33,23 @@ export class UsersService implements OnModuleInit {
     return this.usersRepository.toSafeUser(user);
   }
 
-  grantMember(userId: string, tier: SubscriptionTier) {
-    return this.usersRepository.update(userId, (user) => ({
-      ...user,
+  async grantMember(userId: string, tier: SubscriptionTier) {
+    const user = await this.usersRepository.update(userId, (current) => ({
+      ...current,
       subscriptionTier: tier,
-      roles: Array.from(new Set([...user.roles, PlatformRole.Member])),
+      roles: Array.from(new Set([...current.roles, PlatformRole.Member])),
     }));
+
+    return user ? this.usersRepository.toSafeUser(user) : null;
   }
 
-  activateCreator(userId: string) {
-    return this.usersRepository.update(userId, (user) => ({
-      ...user,
+  async activateCreator(userId: string) {
+    const user = await this.usersRepository.update(userId, (current) => ({
+      ...current,
       creatorStatus: CreatorStatus.Active,
-      roles: Array.from(new Set([...user.roles, PlatformRole.Creator])),
+      roles: Array.from(new Set([...current.roles, PlatformRole.Creator])),
     }));
-  }
 
-  private async ensureDefaultAdmin() {
-    const email = this.configService.getOrThrow<string>("app.defaultAdmin.email");
-    const existingAdmin = this.usersRepository.findByEmail(email);
-    if (existingAdmin) return;
-
-    const password = this.configService.getOrThrow<string>("app.defaultAdmin.password");
-    const username = this.configService.getOrThrow<string>("app.defaultAdmin.username");
-    const displayName = this.configService.getOrThrow<string>("app.defaultAdmin.displayName");
-    const passwordHash = await this.passwordService.hash(password);
-
-    this.usersRepository.create({
-      email,
-      username,
-      displayName,
-      passwordHash,
-      roles: [PlatformRole.Admin],
-      subscriptionTier: SubscriptionTier.Pro,
-      creatorStatus: CreatorStatus.Active,
-    });
+    return user ? this.usersRepository.toSafeUser(user) : null;
   }
 }

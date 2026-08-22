@@ -1,0 +1,499 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String             @id @default(cuid())
+  email            String             @unique
+  username         String             @unique
+  displayName      String
+  passwordHash     String
+  subscriptionTier String             @default("free")
+  creatorStatus    String             @default("none")
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  roles            UserRole[]
+  profile          Profile?
+  works            Work[]             @relation("WorkOwner")
+  subscriptions    Subscription[]
+  creatorAccount   CreatorAccount?
+  comments         Comment[]
+  favorites        Favorite[]
+  downloads        DownloadEvent[]
+  notifications    Notification[]
+  playbackProgress PlaybackProgress[]
+  savedLoops       SavedLoop[]
+  annotations      Annotation[]
+  scoreVersions    ScoreVersion[]     @relation("ScoreVersionCreator")
+  auditLogs        AuditLog[]         @relation("AuditActor")
+
+  @@index([subscriptionTier])
+  @@index([creatorStatus])
+}
+
+model UserRole {
+  id        String   @id @default(cuid())
+  userId    String
+  role      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@index([role])
+}
+
+model PermissionDefinition {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  description String
+  createdAt   DateTime @default(now())
+}
+
+model Profile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  headline    String?
+  bio         String?
+  location    String?
+  websiteUrl  String?
+  avatarUrl   String?
+  socialLinks String   @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Composer {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  biography String?
+  country   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  works     Work[]
+
+  @@index([name])
+}
+
+model Instrument {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  name      String
+  family    String
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  editions  Edition[]
+
+  @@index([family, isActive])
+}
+
+model License {
+  id                  String   @id @default(cuid())
+  code                String   @unique
+  name                String
+  summary             String
+  allowsDownload      Boolean  @default(false)
+  allowsCommercialUse Boolean  @default(false)
+  attributionRequired Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  works               Work[]
+}
+
+model Tag {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  works     WorkTag[]
+}
+
+model WorkTag {
+  workId String
+  tagId  String
+  work   Work   @relation(fields: [workId], references: [id], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([workId, tagId])
+  @@index([tagId])
+}
+
+model Work {
+  id             String          @id @default(cuid())
+  ownerId        String
+  slug           String          @unique
+  title          String
+  summary        String
+  composer       String
+  arranger       String?
+  instrument     String
+  level          String
+  tempo          Int?
+  musicalKey     String?
+  timeSignature  String?
+  visibility     String          @default("public")
+  accessTier     String          @default("free")
+  status         String          @default("draft")
+  tablatureMock  String          @default("[]")
+  composerId     String?
+  licenseId      String?
+  reviewNote     String?
+  submittedAt    DateTime?
+  publishedAt    DateTime?
+  blockedAt      DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  owner          User            @relation("WorkOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  composerEntity Composer?       @relation(fields: [composerId], references: [id], onDelete: SetNull)
+  license        License?        @relation(fields: [licenseId], references: [id], onDelete: SetNull)
+  tags           WorkTag[]
+  resources      WorkResource[]
+  comments       Comment[]
+  favorites      Favorite[]
+  downloads      DownloadEvent[]
+  editions       Edition[]
+
+  @@index([ownerId])
+  @@index([accessTier])
+  @@index([status])
+  @@index([visibility])
+  @@index([composerId])
+  @@index([licenseId])
+}
+
+model Edition {
+  id               String             @id @default(cuid())
+  workId           String
+  slug             String
+  title            String
+  instrument       String
+  instrumentId     String?
+  accessTier       String             @default("free")
+  status           String             @default("draft")
+  isDefault        Boolean            @default(false)
+  origin           String             @default("manual")
+  editorialStatus  String             @default("authoritative")
+  sourceEditionId  String?
+  transformationKind String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  work             Work               @relation(fields: [workId], references: [id], onDelete: Cascade)
+  sourceEdition    Edition?           @relation("EditionDerivations", fields: [sourceEditionId], references: [id], onDelete: SetNull)
+  derivedEditions  Edition[]          @relation("EditionDerivations")
+  instrumentEntity Instrument?        @relation(fields: [instrumentId], references: [id], onDelete: SetNull)
+  versions         ScoreVersion[]
+  parts            EditionPart[]
+  assets           Asset[]
+  accessPolicies   AccessPolicy[]
+  syncMaps         SyncMap[]
+  progress         PlaybackProgress[]
+  savedLoops       SavedLoop[]
+  annotations      Annotation[]
+
+  @@unique([workId, slug])
+  @@index([workId, status])
+  @@index([accessTier])
+  @@index([instrumentId])
+}
+
+model ScoreVersion {
+  id               String    @id @default(cuid())
+  editionId        String
+  version          Int
+  sourceFormat     String    @default("musicxml")
+  status           String    @default("draft")
+  validationStatus String    @default("pending")
+  validationReport String    @default("{}")
+  createdById      String?
+  publishedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  edition          Edition   @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  createdBy        User?     @relation("ScoreVersionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  assets           Asset[]
+  syncMaps         SyncMap[]
+
+  @@unique([editionId, version])
+  @@index([editionId, status])
+  @@index([createdById])
+}
+
+model EditionPart {
+  id                       String   @id @default(cuid())
+  editionId                String
+  code                     String
+  sourceId                 String?
+  name                     String
+  abbreviation             String?
+  instrument               String
+  instrumentSound          String?
+  midiProgram              Int?
+  midiChannel              Int?
+  measureCount             Int      @default(0)
+  staffCount               Int      @default(1)
+  transpositionDiatonic     Int?
+  transpositionChromatic    Int      @default(0)
+  transpositionOctave       Int      @default(0)
+  supportsTablature        Boolean  @default(false)
+  tuning                   String   @default("[]")
+  sortOrder                Int      @default(0)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @default(now()) @updatedAt
+  edition                  Edition  @relation(fields: [editionId], references: [id], onDelete: Cascade)
+
+  @@unique([editionId, code])
+  @@index([editionId, sortOrder])
+}
+
+model Asset {
+  id                 String        @id @default(cuid())
+  editionId          String
+  scoreVersionId     String?
+  code               String
+  kind               String
+  mimeType           String
+  storageKey         String
+  storageProvider    String        @default("local")
+  originalName       String
+  checksum           String
+  sizeBytes          Int
+  access             String        @default("free")
+  requiredPermission String
+  downloadable       Boolean       @default(false)
+  isOriginal         Boolean       @default(true)
+  isPreview          Boolean       @default(false)
+  validationStatus   String        @default("pending")
+  validationReport   String        @default("{}")
+  processingStatus   String        @default("ready")
+  scanStatus         String        @default("not_configured")
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @default(now()) @updatedAt
+  edition            Edition       @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  scoreVersion       ScoreVersion? @relation(fields: [scoreVersionId], references: [id], onDelete: Cascade)
+  mediaSyncMaps      SyncMap[]     @relation("SyncMapMediaAsset")
+
+  @@unique([scoreVersionId, code])
+  @@index([editionId, code])
+  @@index([scoreVersionId])
+  @@index([requiredPermission])
+}
+
+model AccessPolicy {
+  id                  String   @id @default(cuid())
+  editionId           String
+  capability          String
+  audience            String
+  requiredPermission  String
+  previewStartMeasure Int?
+  previewEndMeasure   Int?
+  createdAt           DateTime @default(now())
+  edition             Edition  @relation(fields: [editionId], references: [id], onDelete: Cascade)
+
+  @@unique([editionId, capability, audience])
+  @@index([editionId])
+}
+
+model SyncMap {
+  id             String       @id @default(cuid())
+  editionId      String
+  scoreVersionId String
+  mediaAssetId   String
+  points         String       @default("[]")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  edition        Edition      @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  scoreVersion   ScoreVersion @relation(fields: [scoreVersionId], references: [id], onDelete: Cascade)
+  mediaAsset     Asset        @relation("SyncMapMediaAsset", fields: [mediaAssetId], references: [id], onDelete: Cascade)
+
+  @@unique([scoreVersionId, mediaAssetId])
+  @@index([editionId])
+}
+
+model PlaybackProgress {
+  id                String   @id @default(cuid())
+  userId            String
+  editionId         String
+  positionMs        Int      @default(0)
+  tickPosition      Int      @default(0)
+  playbackSpeed     Float    @default(1)
+  selectedPartCodes String   @default("[]")
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  edition           Edition  @relation(fields: [editionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, editionId])
+  @@index([editionId])
+}
+
+model SavedLoop {
+  id        String   @id @default(cuid())
+  userId    String
+  editionId String
+  label     String
+  startTick Int
+  endTick   Int
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  edition   Edition  @relation(fields: [editionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, editionId])
+}
+
+model Annotation {
+  id           String   @id @default(cuid())
+  userId       String
+  editionId    String
+  measureIndex Int
+  beatIndex    Int?
+  body         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  edition      Edition  @relation(fields: [editionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, editionId])
+  @@index([editionId, measureIndex])
+}
+
+model WorkResource {
+  id                 String   @id @default(cuid())
+  workId             String
+  code               String
+  title              String
+  kind               String
+  access             String
+  requiredPermission String
+  description        String
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  work               Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@unique([workId, code])
+  @@index([requiredPermission])
+}
+
+model MembershipPlan {
+  id              String         @id @default(cuid())
+  code            String         @unique
+  name            String
+  description     String
+  priceCents      Int
+  currency        String         @default("USD")
+  billingInterval String         @default("month")
+  tier            String
+  isActive        Boolean        @default(true)
+  features        String         @default("[]")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  subscriptions   Subscription[]
+}
+
+model Subscription {
+  id                 String         @id @default(cuid())
+  userId             String
+  planId             String
+  status             String         @default("active")
+  currentPeriodStart DateTime       @default(now())
+  currentPeriodEnd   DateTime?
+  provider           String         @default("manual")
+  providerRef        String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan               MembershipPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([status])
+}
+
+model CreatorAccount {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  status          String   @default("pending")
+  displayAlias    String?
+  payoutProvider  String?
+  payoutRef       String?
+  revenueShareBps Int      @default(7000)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  userId    String
+  workId    String
+  body      String
+  status    String   @default("visible")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  work      Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@index([workId])
+  @@index([userId])
+  @@index([status])
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  workId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  work      Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workId])
+  @@index([workId])
+}
+
+model DownloadEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  workId     String
+  resourceId String?
+  ipHash     String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  work       Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([workId])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String?
+  metadata   String   @default("{}")
+  ipHash     String?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+  @@index([action, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}

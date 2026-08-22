@@ -1,4 +1,4 @@
-﻿export type UserRole = "guest" | "student" | "subscriber" | "admin";
+export type UserRole = "guest" | "user" | "member" | "creator" | "admin";
 
 export type AccountStatus = "active" | "pending_email" | "suspended" | "deleted";
 
@@ -41,7 +41,9 @@ export interface UserProfile {
   id: string;
   username: string;
   displayName: string;
-  role: UserRole;
+  roles: UserRole[];
+  subscriptionTier: "free" | "plus" | "pro";
+  creatorStatus: "none" | "pending" | "active" | "suspended";
   status: AccountStatus;
   bio?: string;
   avatarUrl?: string;
