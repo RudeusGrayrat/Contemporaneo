@@ -10,17 +10,27 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$postgresBin = "C:\Program Files\PostgreSQL\17\bin"
+$postgresRoot = "C:\Program Files\PostgreSQL"
+$postgresBin = Get-ChildItem -LiteralPath $postgresRoot -Directory -ErrorAction SilentlyContinue |
+  Where-Object { $_.Name -match '^\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'bin\psql.exe')) } |
+  Sort-Object { [int]$_.Name } -Descending |
+  Select-Object -First 1 -ExpandProperty FullName
+
+if (-not $postgresBin) {
+  throw "No se encontro una instalacion local de PostgreSQL en $postgresRoot."
+}
+
+$postgresBin = Join-Path $postgresBin "bin"
 $psql = Join-Path $postgresBin "psql.exe"
 $pgIsReady = Join-Path $postgresBin "pg_isready.exe"
 
 if (-not (Test-Path -LiteralPath $psql)) {
-  throw "PostgreSQL 17 no esta instalado en la ruta esperada: $psql"
+  throw "No se encontro psql.exe en la instalacion de PostgreSQL: $postgresBin"
 }
 
 & $pgIsReady --host $PostgresHost --port $Port --username $Superuser | Out-Host
 if ($LASTEXITCODE -ne 0) {
-  throw "PostgreSQL no esta escuchando en ${PostgresHost}:$Port. Comprueba el servicio postgresql-x64-17."
+  throw "PostgreSQL no esta escuchando en ${PostgresHost}:$Port. Comprueba que el servicio local este iniciado."
 }
 
 $securePassword = Read-Host "Contrasena local del superusuario postgres" -AsSecureString
