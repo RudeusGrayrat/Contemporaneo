@@ -31,7 +31,9 @@ export class JwtService {
   }
 
   verify(token: string): JwtPayload {
-    const [encodedHeader, encodedPayload, signature] = token.split(".");
+    const parts = token.split(".");
+    if (parts.length !== 3) throw new UnauthorizedException("Invalid token.");
+    const [encodedHeader, encodedPayload, signature] = parts;
     if (!encodedHeader || !encodedPayload || !signature) throw new UnauthorizedException("Invalid token.");
 
     const unsigned = `${encodedHeader}.${encodedPayload}`;
@@ -42,8 +44,13 @@ export class JwtService {
       throw new UnauthorizedException("Invalid token signature.");
     }
 
-    const payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as JwtPayload;
-    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) {
+    let payload: JwtPayload;
+    try {
+      payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as JwtPayload;
+    } catch {
+      throw new UnauthorizedException("Invalid token.");
+    }
+    if (!payload || typeof payload.sub !== "string" || typeof payload.exp !== "number" || payload.exp <= Math.floor(Date.now() / 1000)) {
       throw new UnauthorizedException("Expired token.");
     }
 

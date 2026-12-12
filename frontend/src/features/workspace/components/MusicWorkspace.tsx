@@ -27,6 +27,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { NotationMode, PlayerTrack } from "../player/AlphaTabPlayerController";
 import { useAlphaTabPlayer } from "../player/useAlphaTabPlayer";
 import type { PlaybackManifest } from "../types";
+import StudyPanel from "./StudyPanel";
 
 function formatTime(milliseconds: number) {
   if (!Number.isFinite(milliseconds) || milliseconds <= 0) return "0:00";
@@ -263,6 +264,7 @@ function WorkspacePlayer({
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-76px)] max-w-[1760px] flex-col px-3 pb-3 pt-[84px] sm:px-4">
+      {manifest.viewer.status === "authenticated" ? <StudyPanel key={manifest.edition.id} slug={manifest.work.slug} editionId={manifest.edition.id} positionMs={snapshot.positionMs} tickPosition={snapshot.currentTick} playbackSpeed={snapshot.playbackSpeed} ready={snapshot.isPlayerReady} onResume={(position, speed) => { actions.setPlaybackSpeed(speed); actions.seek(position); }} /> : null}
       <header className="flex flex-col gap-4 border-x border-t border-[#e5dad3] bg-[#fffdfb] px-4 py-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-center gap-3">
           <Link

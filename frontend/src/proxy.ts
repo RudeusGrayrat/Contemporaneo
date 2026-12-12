@@ -1,10 +1,10 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 const sessionCookieName = "contemporaneo_session";
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) throw new Error("Missing required environment variable: JWT_SECRET");
 
-const protectedRoutes = ["/mi-cuenta"];
+const protectedRoutes = ["/mi-cuenta", "/studio"];
 const adminRoutes = ["/admin"];
 
 function base64UrlToBytes(value: string) {
@@ -54,13 +54,18 @@ function matches(pathname: string, routes: string[]) {
   return routes.some((route) => pathname === route || pathname.startsWith(`${route}/`));
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const needsAuth = matches(pathname, protectedRoutes) || matches(pathname, adminRoutes);
   if (!needsAuth) return NextResponse.next();
 
   const token = request.cookies.get(sessionCookieName)?.value;
-  const payload = token ? await verifyJwt(token) : null;
+  let payload: Awaited<ReturnType<typeof verifyJwt>> = null;
+  try {
+    payload = token ? await verifyJwt(token) : null;
+  } catch {
+    payload = null;
+  }
 
   if (!payload) {
     const loginUrl = new URL("/login", request.url);
@@ -76,5 +81,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/mi-cuenta/:path*", "/admin/:path*"],
+  matcher: ["/mi-cuenta/:path*", "/studio/:path*", "/admin/:path*"],
 };

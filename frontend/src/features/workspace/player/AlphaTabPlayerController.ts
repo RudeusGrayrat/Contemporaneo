@@ -2,9 +2,9 @@ import type { AlphaTabApi } from "@coderline/alphatab";
 
 const soundFontUrl =
   process.env.NEXT_PUBLIC_ALPHATAB_SOUNDFONT_URL?.trim() ||
-  "/soundfont/FluidR3Mono_GM.sf3";
-const soundFontLabel = soundFontUrl.includes("FluidR3Mono")
-  ? "FluidR3Mono GM"
+  "/soundfont/sonivox.sf3";
+const soundFontLabel = soundFontUrl.includes("sonivox")
+  ? "Sonivox GM"
   : "Banco GM personalizado";
 
 export type NotationMode = "score" | "tab" | "score-tab";

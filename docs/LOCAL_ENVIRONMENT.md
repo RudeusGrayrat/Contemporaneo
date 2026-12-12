@@ -69,7 +69,7 @@ POSTGRES_PASSWORD=...
 POSTGRES_PORT=5432
 PLAYBACK_ASSET_ROOT=./assets
 PRIVATE_STORAGE_ROOT=./storage/private
-PORT=3001
+PORT=4001
 FRONTEND_ORIGINS=http://localhost:3000
 JWT_SECRET=...
 ASSET_SIGNING_SECRET=...
@@ -85,7 +85,7 @@ credenciales deben coincidir y en produccion deben ser distintas de los valores 
 API local:
 
 ```txt
-http://localhost:3001/api
+http://localhost:4001/api
 ```
 
 ## Frontend Next
@@ -93,7 +93,7 @@ http://localhost:3001/api
 El frontend depende de `frontend/.env.local`:
 
 ```txt
-BACKEND_URL=http://localhost:3001
+BACKEND_URL=http://localhost:4001
 JWT_SECRET=...
 ```
 

@@ -24,6 +24,8 @@ export default function PublicCatalog() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [favoriteBusy, setFavoriteBusy] = useState("");
 
   async function search(value: string) {
     setLoading(true);
@@ -42,6 +44,9 @@ export default function PublicCatalog() {
 
   useEffect(() => {
     let active = true;
+    fetch("/api/favorites").then(async (response) => response.ok ? response.json() : null).then((data) => {
+      if (active && data) setFavorites(data.works.map((work: { id: string }) => work.id));
+    }).catch(() => {});
     fetch("/api/catalog/works", { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
@@ -58,6 +63,19 @@ export default function PublicCatalog() {
       active = false;
     };
   }, []);
+
+  async function toggleFavorite(id: string) {
+    setFavoriteBusy(id);
+    setError("");
+    const selected = favorites.includes(id);
+    try {
+      const response = await fetch("/api/favorites", { method: selected ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workId: id }) });
+      if (response.status === 401) throw new Error("Inicia sesion para guardar favoritos.");
+      if (!response.ok) throw new Error("No se pudo actualizar favoritos.");
+      setFavorites((current) => selected ? current.filter((item) => item !== id) : [...current, id]);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "No se pudo actualizar favoritos."); }
+    finally { setFavoriteBusy(""); }
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,6 +115,7 @@ export default function PublicCatalog() {
             <Link href={"/workspace/" + work.slug} className="mt-5 inline-flex w-full items-center justify-center rounded-md bg-[#201816] px-4 py-3 text-sm font-bold text-white">
               Abrir workspace
             </Link>
+            <button type="button" disabled={favoriteBusy === work.id} aria-pressed={favorites.includes(work.id)} onClick={() => void toggleFavorite(work.id)} className="mt-2 w-full rounded-md border border-[#d8c8bc] px-4 py-2 text-sm font-bold text-[#8d3f21] disabled:opacity-50">{favorites.includes(work.id) ? "Quitar de favoritos" : "Guardar en favoritos"}</button>
           </article>
         ))}
       </div>

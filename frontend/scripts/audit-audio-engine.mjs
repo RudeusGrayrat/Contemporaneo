@@ -5,7 +5,7 @@ import * as alphaTab from "@coderline/alphatab";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const soundFontPath = process.env.ALPHATAB_SOUNDFONT_PATH ||
-  join(root, "..", "public", "soundfont", "FluidR3Mono_GM.sf3");
+  join(root, "..", "public", "soundfont", "sonivox.sf3");
 const scorePath = join(root, "..", "..", "backend", "assets", "demo", "aurora-de-cristal.full.musicxml");
 
 function event() {
