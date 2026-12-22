@@ -4,11 +4,50 @@
 
 :root {
   color-scheme: light;
-  background: #fff9f4;
+  --surface-page: #fff9f4;
+  --ink-primary: #201816;
+  --accent-primary: #8d3f21;
+  --scrollbar-thumb: #c3a99a;
+  --scrollbar-thumb-hover: #a57964;
+  --scrollbar-track: #f5eee9;
+  background: var(--surface-page);
 }
 
 * {
   box-sizing: border-box;
+}
+
+/* A subtle shared scrollbar, including independently scrolling panels. */
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid var(--scrollbar-track);
+    border-radius: 999px;
+    background: var(--scrollbar-thumb);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: var(--scrollbar-track);
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
 }
 
 html {
@@ -17,6 +56,7 @@ html {
 
 body {
   margin: 0;
+  color: var(--ink-primary);
   background:
     radial-gradient(circle at 18% 12%, rgba(199, 129, 92, 0.14), transparent 28rem),
     linear-gradient(180deg, #fff9f4 0%, #fff4ec 100%);
@@ -46,4 +86,263 @@ a {
 .alphatab-score .at-highlight * {
   fill: #9a5032;
   stroke: #9a5032;
+}
+
+:root {
+  --linen: #f6efe6;
+  --walnut: #5f514c;
+  --positive: #315f56;
+  --sand: #e4d7cc;
+}
+.ct-header {
+  container: navigation / inline-size;
+}
+/* Keep the compact navigation when enlarged labels need more space. */
+@container navigation (width < 64rem) {
+  .ct-header .ct-nav-links {
+    display: none;
+  }
+  .ct-header .ct-nav-compact {
+    display: block;
+  }
+}
+.ct-nav-link {
+  display: flex;
+  align-items: center;
+  position: relative;
+  height: 44px;
+}
+.ct-nav-link::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--accent-primary);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.ct-nav-link:is([aria-current], :hover, :focus-visible) {
+  color: var(--accent-primary);
+}
+.ct-nav-link:is([aria-current], :hover, :focus-visible)::after {
+  transform: scaleX(1);
+}
+[data-study="pro"][data-tools="false"] #score-settings {
+  display: none;
+}
+.ct-header button[aria-expanded] {
+  border-color: #8c776b;
+}
+.ct-header button[aria-expanded="true"] {
+  background: #f4e4d7;
+  border-color: var(--accent-primary);
+}
+.ct-header .ct-panel {
+  transform-origin: top right;
+  overflow-wrap: anywhere;
+  max-height: calc(100dvh - 92px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
+}
+[data-study="pro"] [data-has-solo="true"] article[data-active="false"] {
+  opacity: 0.62;
+  filter: blur(0.35px);
+}
+[data-study="pro"] #workspace-tracks article {
+  transition: opacity 0.18s ease, filter 0.18s ease, background-color 0.18s ease;
+}
+.ct-header :is(a, button, .ct-panel):focus-visible {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+:where(a, button, input, select, summary):focus-visible {
+  outline: 3px solid #a75833;
+  outline-offset: 3px;
+}
+button:enabled,
+summary {
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ct-nav-link::after {
+    transition: transform 0.21s ease;
+  }
+  .ct-header .ct-panel {
+    animation: ct-panel 0.18s ease-out both;
+  }
+  :is(main, .ct-header) :where(button, a, summary) {
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      border-color 0.2s,
+      box-shadow 0.2s,
+      translate 0.2s,
+      scale 0.14s;
+  }
+  :is(main, .ct-header) :where(button:enabled, a.rounded-xl):active {
+    scale: 0.974;
+  }
+  main :is(button.bg-\[\#8d3f21\], a.bg-\[\#8d3f21\]):hover {
+    translate: 0 -2px;
+    box-shadow: 0 5px 14px #5729111f;
+  }
+  main:not([data-study], [data-home]) > section:first-child {
+    animation: ct-page 0.25s ease-out;
+  }
+  main article.group:hover img {
+    transform: scale(1.04);
+  }
+  main article.group img {
+    transition: transform 0.5s ease-out;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ct-header .ct-panel a:hover {
+    translate: 2px 0;
+  }
+  .ct-header button[aria-expanded="false"]:hover {
+    translate: 0 -2px;
+    box-shadow: 0 5px 14px #5729111f;
+  }
+  .ct-transport button svg {
+    transition: transform 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .ct-transport button:hover svg {
+    transform: scale(1.18);
+  }
+  .ct-transport:has(button:hover) button:not(:hover) svg {
+    transform: scale(1.04);
+  }
+  [data-study="easy"] [aria-label="Guía de instrumentos"],
+  [data-study="pro"] [aria-label="Área de partitura"] {
+    animation: workspace-view-in 0.2s ease-out both;
+  }
+}
+@keyframes workspace-view-in {
+  from { opacity: 0.72; translate: 0 3px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes ct-panel {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ct-page {
+  from {
+    opacity: 0.65;
+    translate: 0 4px;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 1023px) {
+  .ct-library form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .ct-library label {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+  .ct-library form[data-expanded="false"] label:not(:first-child) {
+    display: none;
+  }
+  .ct-library form input {
+    font-size: 16px;
+  }
+  .ct-library form[data-expanded="true"] label:not(:first-child),
+  [data-study="pro"] #score-settings {
+    animation: ct-panel 0.16s ease-out;
+  }
+  [data-study="pro"] > header > div:nth-child(2) > a {
+    display: none;
+  }
+  [data-study="pro"] > header > div:nth-child(2) > span {
+    display: none;
+  }
+  [data-study="pro"] > header {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  [data-study="pro"] > header p:first-child {
+    display: none;
+  }
+  [data-study="pro"] > header h1 {
+    font-size: 18px;
+  }
+  [data-study="pro"] > header > div:first-child > span {
+    display: none;
+  }
+  [data-study="pro"] #score-settings {
+    max-height: 42dvh;
+    overflow: auto;
+  }
+  [data-study="pro"] #score-settings > div {
+    gap: 8px;
+  }
+  [data-study="pro"] #score-settings label {
+    max-width: 100%;
+  }
+  [data-study="pro"] #score-settings select {
+    max-width: 100%;
+    height: 44px;
+  }
+  [data-study="pro"] .ct-transport {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    padding: 8px 12px max(12px, env(safe-area-inset-bottom));
+  }
+  [data-study="pro"] .ct-transport button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  [data-study="pro"] #workspace-tracks[role="dialog"],
+  [data-study="pro"] #workspace-tools[role="dialog"] {
+    animation: ct-panel 0.2s ease-out both;
+  }
+  [data-study="pro"] [data-has-solo="true"] article[data-active="false"] {
+    transition: opacity 0.18s ease, filter 0.18s ease;
+  }
+  [data-study] [aria-label="Vista del reproductor"] {
+    height: 46px;
+  }
+  [data-study] [aria-label="Vista del reproductor"] button {
+    height: 42px;
+  }
+  [data-study="pro"] .alphatab-score {
+    overflow-wrap: normal;
+  }
+}
+@media (max-width: 380px) {
+  [data-study="pro"] [aria-label="Vista del reproductor"] button {
+    padding-inline: 10px;
+  }
+  [data-study="pro"] [aria-controls="score-settings"] {
+    padding-inline: 9px;
+  }
+  [data-study="pro"] [aria-controls="score-settings"] svg {
+    display: none;
+  }
 }
