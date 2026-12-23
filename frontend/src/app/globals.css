@@ -66,8 +66,16 @@ a {
   text-decoration: none;
 }
 .alphatab-score {
+  width: 100%;
   min-width: 0;
   color: #201816;
+}
+
+.alphatab-score > svg {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  margin-inline: auto;
 }
 
 .alphatab-score .at-cursor-bar {
@@ -127,9 +135,6 @@ a {
 .ct-nav-link:is([aria-current], :hover, :focus-visible)::after {
   transform: scaleX(1);
 }
-[data-study="pro"][data-tools="false"] #score-settings {
-  display: none;
-}
 .ct-header button[aria-expanded] {
   border-color: #8c776b;
 }
@@ -163,6 +168,37 @@ a {
 button:enabled,
 summary {
   cursor: pointer;
+}
+[data-study="pro"] .ct-transport button:not([aria-label="Pausar"]):not([aria-label="Reproducir"]) {
+  border-color: #514744;
+  background-color: #302b2a;
+  color: #f4ece8;
+}
+[data-study="pro"] .ct-transport button:not([aria-label="Pausar"]):not([aria-label="Reproducir"]):hover {
+  border-color: #b96845;
+  background-color: #403634;
+}
+[data-study="pro"] .ct-transport button[data-active="true"] {
+  border-color: #cf7953;
+  background-color: #8d3f21;
+  color: #fff8f4;
+}
+[data-study="pro"] .ct-transport summary {
+  list-style: none;
+}
+[data-study="pro"] .ct-transport summary::-webkit-details-marker {
+  display: none;
+}
+[data-study="pro"] .ct-transport summary[data-active="true"] {
+  border-color: #cf7953;
+  background-color: #8d3f21;
+  color: #fff8f4;
+}
+[data-study="pro"] .ct-transport input[type="range"] {
+  accent-color: #df8051;
+}
+[data-study="pro"] .ct-transport > div:nth-child(2) > span {
+  color: #c1b3ac;
 }
 @media (prefers-reduced-motion: no-preference) {
   .ct-nav-link::after {
@@ -205,14 +241,11 @@ summary {
     translate: 0 -2px;
     box-shadow: 0 5px 14px #5729111f;
   }
-  .ct-transport button svg {
+  .ct-transport :is(button, summary) svg {
     transition: transform 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .ct-transport button:hover svg {
-    transform: scale(1.18);
-  }
-  .ct-transport:has(button:hover) button:not(:hover) svg {
-    transform: scale(1.04);
+  .ct-transport :is(button, summary):hover svg {
+    transform: scale(1.06);
   }
   [data-study="easy"] [aria-label="Guía de instrumentos"],
   [data-study="pro"] [aria-label="Área de partitura"] {
@@ -271,52 +304,30 @@ summary {
   .ct-library form input {
     font-size: 16px;
   }
-  .ct-library form[data-expanded="true"] label:not(:first-child),
-  [data-study="pro"] #score-settings {
+  .ct-library form[data-expanded="true"] label:not(:first-child) {
     animation: ct-panel 0.16s ease-out;
-  }
-  [data-study="pro"] > header > div:nth-child(2) > a {
-    display: none;
-  }
-  [data-study="pro"] > header > div:nth-child(2) > span {
-    display: none;
   }
   [data-study="pro"] > header {
     padding: 8px 12px;
     gap: 6px;
   }
-  [data-study="pro"] > header p:first-child {
+  [data-study="pro"] > header > div:first-child > div:first-child > div p:first-child {
     display: none;
   }
   [data-study="pro"] > header h1 {
     font-size: 18px;
   }
-  [data-study="pro"] > header > div:first-child > span {
+  [data-study="pro"] > header > div:first-child > div:first-child > span {
     display: none;
   }
-  [data-study="pro"] #score-settings {
-    max-height: 42dvh;
-    overflow: auto;
-  }
-  [data-study="pro"] #score-settings > div {
-    gap: 8px;
-  }
-  [data-study="pro"] #score-settings label {
-    max-width: 100%;
-  }
-  [data-study="pro"] #score-settings select {
-    max-width: 100%;
-    height: 44px;
-  }
   [data-study="pro"] .ct-transport {
-    position: sticky;
-    bottom: 0;
-    z-index: 10;
-    padding: 8px 12px max(12px, env(safe-area-inset-bottom));
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 20px;
   }
   [data-study="pro"] .ct-transport button {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: 40px;
+    min-width: 40px;
   }
   [data-study="pro"] #workspace-tracks[role="dialog"],
   [data-study="pro"] #workspace-tools[role="dialog"] {
@@ -339,10 +350,8 @@ summary {
   [data-study="pro"] [aria-label="Vista del reproductor"] button {
     padding-inline: 10px;
   }
-  [data-study="pro"] [aria-controls="score-settings"] {
-    padding-inline: 9px;
-  }
-  [data-study="pro"] [aria-controls="score-settings"] svg {
-    display: none;
+  [data-study="pro"] .ct-transport {
+    width: calc(100% - 12px);
+    padding-inline: 7px;
   }
 }

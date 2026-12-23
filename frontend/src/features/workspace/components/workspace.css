@@ -1,0 +1,206 @@
+/* Diseño del workspace según el concepto */
+.ct-shell {
+    background: #f6ede5;
+}
+
+.ct-shell .ct-card {
+    border-color: #e8d9cc;
+    border-radius: 16px;
+    box-shadow: 0 12px 32px -18px #4a231459;
+}
+
+.ct-shell .ct-grid {
+    background: transparent;
+}
+
+.ct-track {
+    position: relative;
+    cursor: pointer;
+    transition: background-color .25s;
+}
+
+.ct-track[data-selected="true"] {
+    background: #f6e4d8;
+    box-shadow: inset 4px 0 #b9734f;
+}
+
+.ct-track:hover {
+    background: #faf0e8;
+}
+
+.ct-switch {
+    position: relative;
+    width: 42px;
+    height: 24px;
+    border-radius: 99px;
+    background: #d9c9bd;
+    transition: background-color .25s;
+}
+
+.ct-switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .25s;
+}
+
+.ct-switch[aria-checked="true"] {
+    background: #6a3f30;
+}
+
+.ct-switch[aria-checked="true"]::after {
+    transform: translateX(18px);
+}
+
+/* Reproductor marrón */
+.ct-shell .ct-transport {
+    background: #2b1812;
+    border-color: #4a2e24;
+}
+
+.ct-shell .ct-transport button[aria-label="Reproducir"],
+.ct-shell .ct-transport button[aria-label="Pausar"] {
+    background: #e3a17b;
+    border-color: #e3a17b;
+    color: #2b1812;
+    box-shadow: 0 0 22px #e3a17b66;
+    transition: transform .2s;
+}
+
+.ct-shell .ct-transport button[aria-label="Reproducir"]:hover,
+.ct-shell .ct-transport button[aria-label="Pausar"]:hover {
+    transform: scale(1.07);
+}
+
+.ct-info {
+    display: none;
+}
+
+@media (min-width: 1024px) {
+    .ct-shell {
+        --side: clamp(236px, 17vw, 300px);
+        --gap: 20px;
+        --l: var(--side);
+        --r: var(--side);
+    }
+
+    .ct-shell[data-left="closed"] {
+        --l: 48px;
+    }
+
+    .ct-shell[data-right="closed"] {
+        --r: 48px;
+    }
+
+    .ct-shell .ct-header {
+        padding-block: 14px;
+    }
+
+    .ct-shell[data-study="pro"] .ct-grid {
+        grid-template-columns: var(--l) minmax(0, 1fr) var(--r);
+        grid-template-rows: minmax(0, 1fr);
+        gap: var(--gap);
+        padding: 4px var(--gap) 12px;
+    }
+
+    .ct-shell[data-study="pro"][data-left="none"] .ct-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* los paneles llegan hasta abajo; la partitura deja sitio al reproductor */
+    .ct-shell[data-study="pro"] .ct-score {
+        margin-bottom: 128px;
+    }
+
+    .ct-shell .ct-scroll {
+        padding-bottom: 24px;
+    }
+
+    .ct-shell[data-study="pro"] .ct-transport {
+        left: calc(var(--l) + var(--gap) * 2);
+        right: calc(var(--r) + var(--gap) * 2);
+        bottom: 12px;
+        width: auto;
+        max-width: 1120px;
+        margin-inline: auto;
+        transform: none;
+        translate: none;
+    }
+
+    .ct-shell[data-study="pro"][data-left="none"] .ct-transport {
+        left: var(--gap);
+        right: var(--gap);
+    }
+
+    .ct-shell .ct-transport {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) auto;
+        grid-template-areas: "info buttons right" "info progress right";
+        min-height: 116px;
+        column-gap: 18px;
+        row-gap: 4px;
+    }
+
+    .ct-info {
+        grid-area: info;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    .ct-cover {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+        background: #45291f;
+        color: #e3a17b;
+    }
+
+    .ct-shell .ct-buttons {
+        grid-area: buttons;
+    }
+
+    .ct-shell .ct-progress {
+        grid-area: progress;
+    }
+
+    .ct-shell .ct-right {
+        grid-area: right;
+    }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+    .ct-cover {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ct-shell * {
+        transition: none !important;
+    }
+}
+
+.ct-shell .ct-transport button[aria-label="Detener"],
+.ct-shell .ct-transport button[aria-label="Repetir"] {
+    background: transparent;
+    border-color: transparent;
+    color: #f4ece8;
+}
+
+.ct-shell .ct-transport button[aria-label="Repetir"][data-active="true"] {
+    background: #8d3f21;
+}
+
+.ct-shell .ct-transport button[aria-label="Detener"]:hover,
+.ct-shell .ct-transport button[aria-label="Repetir"]:hover {
+    border-color: #b96845;
+}

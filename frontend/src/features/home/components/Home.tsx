@@ -39,8 +39,9 @@ export default function Home() {
         <picture className={styles.heroImage}>
           <source
             media="(min-width: 1024px)"
-            srcSet="/hero-pc-1440.webp 1440w, /hero-pc-1920.webp 1920w, /hero-pc-2560.webp 2560w"
+            srcSet="/hero-pc-21x9-1920.webp 1920w, /hero-pc-21x9-2560.webp 2560w"
             sizes="100vw"
+            type="image/webp"
           />
           <source
             media="(min-width: 640px)"
@@ -58,7 +59,7 @@ export default function Home() {
 
         <div className={styles.copy}>
           <p className={styles.kicker}>Música clásica y contemporánea</p>
-          <h1>
+          <h1 className={styles.title}>
             Aprende a tocar
             <br />
             <em>a tu ritmo.</em>

@@ -18,7 +18,9 @@
   font-family: var(--serif);
   margin: 0;
 }
-
+.title {
+  font-weight: 500;
+}
 .page a:focus-visible,
 .page button:focus-visible,
 .page input:focus-visible {
@@ -1536,7 +1538,7 @@
 /* Móvil: deja toda la portada y el violín grande dentro de una pantalla limpia */
 @media (max-width: 639px) {
   .hero {
-    min-height: max(760px, calc(100svh - 110px));
+    min-height: max(760px, calc(100svh - 72px));
     padding-bottom: 78px;
   }
 

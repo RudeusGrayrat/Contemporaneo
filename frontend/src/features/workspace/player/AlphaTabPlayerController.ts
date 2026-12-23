@@ -9,6 +9,13 @@ const soundFontLabel = soundFontUrl.includes("sonivox")
 
 export type NotationMode = "score" | "tab" | "score-tab";
 export type ListeningMode = "all" | "visible" | "custom";
+export type ScoreLayoutMode = "page" | "continuous";
+export type ScoreSection = {
+  id: string;
+  label: string;
+  measure: number;
+  tick: number;
+};
 
 export type PlayerTrack = {
   index: number;
@@ -44,12 +51,15 @@ export type PlayerSnapshot = {
   currentTick: number;
   endTick: number;
   playbackSpeed: number;
+  tempo: number;
   zoom: number;
   masterVolume: number;
   transposeSemitones: number;
   notationMode: NotationMode;
+  layoutMode: ScoreLayoutMode;
   listeningMode: ListeningMode;
   metronomeEnabled: boolean;
+  metronomeVolume: number;
   countInEnabled: boolean;
   looping: boolean;
   loopRangeSelected: boolean;
@@ -61,6 +71,8 @@ export type PlayerSnapshot = {
   credits: string[];
   beat: number;
   beatsPerBar: number;
+  beatDenominator: number;
+  sections: ScoreSection[];
   activeNotes: ActiveVisualNote[];
   detectedChord: string | null;
   tracks: PlayerTrack[];
@@ -81,12 +93,15 @@ export const initialPlayerSnapshot: PlayerSnapshot = {
   currentTick: 0,
   endTick: 0,
   playbackSpeed: 1,
-  zoom: 0.9,
+  tempo: 120,
+  zoom: 0.8,
   masterVolume: 1,
   transposeSemitones: 0,
   notationMode: "score",
+  layoutMode: "page",
   listeningMode: "all",
   metronomeEnabled: false,
+  metronomeVolume: 0.65,
   countInEnabled: false,
   looping: false,
   loopRangeSelected: false,
@@ -98,6 +113,8 @@ export const initialPlayerSnapshot: PlayerSnapshot = {
   credits: [],
   beat: 1,
   beatsPerBar: 4,
+  beatDenominator: 4,
+  sections: [],
   activeNotes: [],
   detectedChord: null,
   tracks: [],
@@ -173,7 +190,8 @@ export class AlphaTabPlayerController {
           layoutMode: alphaTab.LayoutMode.Page,
           staveProfile: alphaTab.StaveProfile.Default,
           scale: this.snapshot.zoom,
-          padding: [34, 30, 44, 30],
+          barsPerRow: 3,
+          padding: [20, 24, 24, 24],
         },
         player: {
           playerMode: alphaTab.PlayerMode.Disabled,
@@ -198,8 +216,28 @@ export class AlphaTabPlayerController {
       });
 
       const allTracks = new Set<number>();
+      let temposByBar: number[] = [];
       api.scoreLoaded.on((score) => {
         allTracks.clear();
+        let currentTempo = score.tempo;
+        temposByBar = score.masterBars.map((masterBar) => {
+          if (masterBar.tempoAutomation) currentTempo = masterBar.tempoAutomation.value;
+          return currentTempo;
+        });
+        const sections = score.masterBars.flatMap((masterBar, index): ScoreSection[] => {
+          const marker = masterBar.section?.marker.trim() ?? "";
+          const title = masterBar.section?.text.trim() ?? "";
+          const label = marker && title
+            ? `${marker} - ${title}`
+            : marker || title;
+          if (!label) return [];
+          return [{
+            id: `${index}-${label}`,
+            label: label.replace(/^\[|\]$/g, ""),
+            measure: index + 1,
+            tick: masterBar.start,
+          }];
+        });
         const ranges = score.tracks.map((track, i): [number,number] | null => {
           allTracks.add(i);
           // Some MusicXML exports number the six tuning lines from the top.
@@ -227,6 +265,8 @@ export class AlphaTabPlayerController {
         score.music = presentation.composer;
         this.update({
           phase: "ready",
+          tempo: score.tempo,
+          sections,
           credits: credits[0] ? credits.filter(Boolean) : [],
           tracks: score.tracks.map((track, index) => ({
             index,
@@ -260,7 +300,13 @@ export class AlphaTabPlayerController {
         const bar = lookup.masterBar.masterBar;
         const beatsPerBar = bar.timeSignatureNumerator;
         const beat = Math.max(1, Math.min(beatsPerBar, 1 + Math.floor((tick - lookup.masterBar.start) * bar.timeSignatureDenominator / 3840)));
-        const pulse = {currentMeasure: bar.index + 1, beat, beatsPerBar};
+        const pulse = {
+          currentMeasure: bar.index + 1,
+          beat,
+          beatsPerBar,
+          beatDenominator: bar.timeSignatureDenominator,
+          tempo: temposByBar[bar.index] ?? api.score?.tempo ?? 120,
+        };
         const transpose = this.snapshot.transposeSemitones;
         if (lookup.start === previousStart && transpose === previousTranspose) return pulse;
         previousStart = lookup.start;
@@ -382,6 +428,11 @@ export class AlphaTabPlayerController {
     this.api.timePosition = Math.max(0, Math.min(positionMs, this.snapshot.durationMs));
   }
 
+  seekToTick(tick: number) {
+    if (!this.api || !Number.isFinite(tick)) return;
+    this.api.tickPosition = Math.max(0, Math.min(Math.round(tick), this.snapshot.endTick));
+  }
+
   setPlaybackSpeed(speed: number) {
     if (!this.api) return;
     const nextSpeed = Math.max(0.5, Math.min(speed, 1.5));
@@ -422,8 +473,16 @@ export class AlphaTabPlayerController {
   toggleMetronome() {
     if (!this.api) return;
     const enabled = !this.snapshot.metronomeEnabled;
-    this.api.metronomeVolume = enabled ? 0.65 : 0;
-    this.update({ metronomeEnabled: enabled });
+    const volume = enabled ? Math.max(this.snapshot.metronomeVolume, 0.65) : 0;
+    this.api.metronomeVolume = volume;
+    this.update({ metronomeEnabled: enabled, metronomeVolume: volume || this.snapshot.metronomeVolume });
+  }
+
+  setMetronomeVolume(volume: number) {
+    if (!this.api || !Number.isFinite(volume)) return;
+    const nextVolume = Math.max(0, Math.min(volume, 3));
+    this.api.metronomeVolume = nextVolume;
+    this.update({ metronomeEnabled: nextVolume > 0, metronomeVolume: nextVolume || this.snapshot.metronomeVolume });
   }
 
   toggleCountIn() {
@@ -440,6 +499,19 @@ export class AlphaTabPlayerController {
     this.api.updateSettings();
     this.api.render();
     this.update({ zoom: nextZoom });
+  }
+
+  async setLayoutMode(mode: ScoreLayoutMode) {
+    const api = this.api;
+    if (!api) return;
+    const alphaTab = await import("@coderline/alphatab");
+    if (this.api !== api) return;
+    api.settings.display.layoutMode = mode === "continuous"
+      ? alphaTab.LayoutMode.Horizontal
+      : alphaTab.LayoutMode.Page;
+    api.updateSettings();
+    api.render();
+    this.update({ layoutMode: mode });
   }
 
   setMasterVolume(volume: number) {
