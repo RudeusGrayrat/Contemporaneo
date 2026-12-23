@@ -53,22 +53,15 @@ export default function PricingPage() {
   useEffect(() => {
     let active = true;
 
-    async function load() {
+    async function loadPlans() {
       setLoading(true);
       setLoadError(false);
       try {
-        const [plansRes, authRes] = await Promise.all([
-          fetch("/api/memberships/plans", { cache: "no-store" }),
-          fetch("/api/auth/me", { cache: "no-store" }),
-        ]);
+        const plansRes = await fetch("/api/memberships/plans", { cache: "no-store" });
         if (!plansRes.ok) throw new Error("No se pudieron cargar los planes.");
         const plansData = await plansRes.json();
-        const authData = authRes.ok ? await authRes.json() : null;
 
-        if (active) {
-          setPlans(plansData.plans ?? []);
-          setUser(authData?.user ?? null);
-        }
+        if (active) setPlans(plansData.plans ?? []);
       } catch {
         if (active) setLoadError(true);
       } finally {
@@ -76,7 +69,18 @@ export default function PricingPage() {
       }
     }
 
-    void load();
+    async function loadUser() {
+      try {
+        const authRes = await fetch("/api/auth/me", { cache: "no-store" });
+        const authData = authRes.ok ? await authRes.json() : null;
+        if (active) setUser(authData?.user ?? null);
+      } catch {
+        if (active) setUser(null);
+      }
+    }
+
+    void loadPlans();
+    void loadUser();
     return () => {
       active = false;
     };
