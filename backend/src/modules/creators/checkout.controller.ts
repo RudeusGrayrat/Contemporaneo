@@ -14,6 +14,7 @@ import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { SafeUser } from "../../common/types/auth.types";
 import { PrismaService } from "../../database/prisma.service";
+import { annualPlanCode, annualPlanPrice, monthlyPlanCode } from "../memberships/pricing";
 
 class CreateCheckout {
   @IsIn(["plan", "work"]) kind!: string;
@@ -75,18 +76,34 @@ export class CheckoutController {
   constructor(private db: PrismaService) {}
   private async quote(kind: string, item: string) {
     if (kind === "plan") {
-      const plan = await this.db.membershipPlan.findFirst({
+      const directPlan = await this.db.membershipPlan.findFirst({
         where: { code: item, priceCents: { gt: 0 }, isActive: true },
       });
-      if (plan)
+      if (directPlan)
         return {
           kind,
           item,
-          title: "Plan " + plan.name,
-          amountCents: plan.priceCents,
-          currency: plan.currency,
+          title: `Plan ${directPlan.name}`,
+          amountCents: directPlan.priceCents,
+          currency: directPlan.currency,
           paypal: paypalReady(),
         };
+
+      const monthlyCode = monthlyPlanCode(item);
+      if (monthlyCode) {
+        const monthlyPlan = await this.db.membershipPlan.findFirst({
+          where: { code: monthlyCode, billingInterval: "month", priceCents: { gt: 0 }, isActive: true },
+        });
+        if (monthlyPlan && annualPlanCode(monthlyPlan.code) === item)
+          return {
+            kind,
+            item,
+            title: `Plan ${monthlyPlan.name} anual`,
+            amountCents: annualPlanPrice(monthlyPlan.priceCents),
+            currency: monthlyPlan.currency,
+            paypal: paypalReady(),
+          };
+      }
     } else if (kind === "work") {
       const work = await this.db.work.findFirst({
         where: { slug: item, status: "published", visibility: "public", priceCents: { gt: 0 } },
