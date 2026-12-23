@@ -41,7 +41,7 @@ export default function SideNavigation({ links, open, onToggle }: SideNavigation
         {open ? <CloseRoundedIcon fontSize="small" /> : <MenuRoundedIcon fontSize="small" />}
       </button>
       {open && (
-        <div id="side-navigation" className="ct-panel absolute right-0 mt-[12px] w-[min(19rem,calc(100vw-32px))] rounded-2xl border border-[#e9ddd4] bg-[#fffcf9] p-3 shadow-[0_20px_65px_rgba(65,40,28,0.16)]">
+        <div id="side-navigation" className="ct-panel absolute left-0 mt-[12px] w-[min(19rem,calc(100vw-32px))] rounded-2xl border border-[#e9ddd4] bg-[#fffcf9] p-3 shadow-[0_20px_65px_rgba(65,40,28,0.16)]">
           <div className="flex items-center justify-between pb-2 pl-3">
             <span className="font-serif text-xl text-[#32231e]">Explorar</span>
             <button type="button" onClick={close} aria-label="Cerrar panel" className="grid size-[44px] place-items-center rounded-full text-[#80695e] hover:bg-[#f7eee8]">

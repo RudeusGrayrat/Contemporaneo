@@ -167,12 +167,15 @@ export default function Nav() {
 
   return (
     <header className="ct-header absolute inset-x-0 top-0 z-30 border-b border-[#e4d7cc]/80 bg-[#fff9f4]">
-      <nav ref={navRef} aria-label="Principal" className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-[12px] px-[16px] sm:px-[24px] lg:h-[80px] lg:px-[40px]">
-        <Link href="/" className="flex min-h-[44px] min-w-0 items-center" aria-label="Contemporáneo, ir al inicio">
+      <nav ref={navRef} aria-label="Principal" className="mx-auto grid h-[64px] max-w-7xl grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-[8px] px-[16px] sm:px-[24px] lg:flex lg:h-[80px] lg:justify-between lg:gap-[12px] lg:px-[40px]">
+        <div className="relative col-start-1 row-start-1 lg:order-3 lg:ml-auto">
+          <SideNavigation links={links} open={panel === "side-navigation"} onToggle={() => togglePanel("side-navigation")} />
+        </div>
+        <Link href="/" className="col-start-2 row-start-1 flex min-h-[44px] min-w-0 items-center justify-self-center lg:order-1 lg:col-auto lg:justify-self-start" aria-label="Contemporáneo, ir al inicio">
           <BrandLogo />
         </Link>
 
-        <div className="ct-nav-links hidden items-center gap-8 py-3 text-sm font-semibold text-[#201816] lg:flex">
+        <div className="ct-nav-links col-start-2 row-start-1 hidden items-center gap-8 justify-self-center py-3 text-sm font-semibold text-[#201816] lg:order-2 lg:mx-auto lg:flex lg:col-auto lg:justify-self-auto">
           {links.map(({ href, label, active }) => (
             <Link key={href} href={href} aria-current={active ? "page" : undefined} className="ct-nav-link">
               {label}
@@ -180,8 +183,7 @@ export default function Nav() {
           ))}
         </div>
 
-        <div className="relative flex shrink-0 items-center gap-[6px] sm:gap-[12px]">
-          <SideNavigation links={links} open={panel === "side-navigation"} onToggle={() => togglePanel("side-navigation")} />
+        <div className="relative col-start-3 row-start-1 flex shrink-0 items-center justify-self-end gap-[6px] sm:gap-[12px] lg:order-3 lg:col-auto lg:justify-self-auto">
           {!isLoadingSession && user ? (
             <div>
               <button
@@ -235,23 +237,21 @@ export default function Nav() {
             </div>
           ) : null}
 
-          {isLoadingSession ? (
-            <div className="size-[44px] animate-pulse rounded-full bg-white/60" aria-label="Cargando sesión" />
-          ) : (
-            <div>
+          <div>
               <button
-                className="grid size-[44px] place-items-center rounded-full border border-[#d8b8a5] bg-[#fff9f4]/90 text-[#8d3f21] shadow-sm transition hover:border-[#a75b38] hover:bg-[#f7ece4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8d3f21]"
+                className="grid size-[44px] place-items-center rounded-full border border-[#d8b8a5] bg-[#fff9f4]/90 text-[#8d3f21] shadow-sm transition hover:border-[#a75b38] hover:bg-[#f7ece4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8d3f21] disabled:cursor-wait"
                 type="button"
-                aria-label={user ? `Abrir menú de cuenta de ${user.displayName}` : "Iniciar sesión o crear una cuenta"}
-                title={user ? user.displayName : "Mi cuenta"}
+                aria-label={isLoadingSession ? "Cargando cuenta" : user ? `Abrir menú de cuenta de ${user.displayName}` : "Iniciar sesión o crear una cuenta"}
+                title={isLoadingSession ? "Cargando cuenta" : user ? user.displayName : "Mi cuenta"}
+                disabled={isLoadingSession}
                 aria-expanded={isMenuOpen}
                 aria-controls="account-menu"
                 onClick={() => togglePanel("account-menu")}
               >
-                {user?<span className="text-[min(0.875rem,18px)] font-bold">{user.displayName.split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span>:<PersonOutlineOutlinedIcon fontSize="small" />}
+                {user && !isLoadingSession?<span className="text-[min(0.875rem,18px)] font-bold">{user.displayName.split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span>:<PersonOutlineOutlinedIcon fontSize="small" />}
               </button>
 
-              {isMenuOpen ? (
+              {isMenuOpen && !isLoadingSession ? (
                 <div id="account-menu" className="ct-panel absolute right-0 mt-[12px] w-[min(19rem,calc(100vw-32px))] rounded-2xl border border-[#ead8ca] bg-white shadow-2xl shadow-[#8d3f21]/15">
                   {user ? (
                     <>
@@ -369,8 +369,7 @@ export default function Nav() {
                   )}
                 </div>
               ) : null}
-            </div>
-          )}
+          </div>
         </div>
       </nav>
     </header>

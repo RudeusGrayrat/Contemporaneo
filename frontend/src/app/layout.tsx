@@ -23,7 +23,6 @@ export default function RootLayout({
       </head>
       <body className={inter.className}>
         <Nav />
-
         {children}
       </body>
     </html>

@@ -3,11 +3,11 @@ import { AlphaTabWebPackPlugin } from "@coderline/alphatab-webpack";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  webpack(config, { isServer }) {
+  webpack(config, { isServer, dev }) {
     if (!isServer) {
       config.plugins.push(
         new AlphaTabWebPackPlugin({
-          assetOutputDir: path.resolve(process.cwd(), "public"),
+          assetOutputDir: dev ? false : path.resolve(process.cwd(), "public"),
         }),
       );
     }

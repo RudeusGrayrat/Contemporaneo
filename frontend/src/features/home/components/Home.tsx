@@ -1,9 +1,15 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Playfair_Display } from "next/font/google";
 import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
 import ArrowOutwardRounded from "@mui/icons-material/ArrowOutwardRounded";
-import GuitarSample from "./GuitarSample";
+import ArrowDownwardRounded from "@mui/icons-material/ArrowDownwardRounded";
+import SearchRounded from "@mui/icons-material/SearchRounded";
 import styles from "./home.module.css";
+
+const display = Playfair_Display({ subsets: ["latin"], variable: "--font-display" });
+
+const instruments = ["Cuerdas", "Piano", "Vientos", "Guitarra", "Cámara"];
 
 const works = [
   {
@@ -13,6 +19,7 @@ const works = [
     bpm: 86,
     access: "Vista previa",
     image: "/estudio-guitarra.webp",
+    position: "center",
   },
   {
     slug: "aurora-de-cristal",
@@ -21,12 +28,34 @@ const works = [
     bpm: 78,
     access: "Acceso libre",
     image: "/violin_contemporaneo.png",
+    position: "80% center",
   },
 ];
+
 export default function Home() {
   return (
-    <main className={styles.page} data-home>
-      <section className={styles.intro}>
+    <main className={`${styles.page} ${display.variable}`} data-home>
+      <section className={styles.hero}>
+        <picture className={styles.heroImage}>
+          <source
+            media="(min-width: 1024px)"
+            srcSet="/hero-pc-1440.webp 1440w, /hero-pc-1920.webp 1920w, /hero-pc-2560.webp 2560w"
+            sizes="100vw"
+          />
+          <source
+            media="(min-width: 640px)"
+            srcSet="/hero-tablet-960.webp 960w, /hero-tablet-1280.webp 1280w"
+            sizes="100vw"
+          />
+          <img
+            src="/hero-movil-600.webp"
+            srcSet="/hero-movil-600.webp 600w, /hero-movil-900.webp 900w"
+            sizes="100vw"
+            alt=""
+            fetchPriority="high"
+          />
+        </picture>
+
         <div className={styles.copy}>
           <p className={styles.kicker}>Música clásica y contemporánea</p>
           <h1>
@@ -34,100 +63,118 @@ export default function Home() {
             <br />
             <em>a tu ritmo.</em>
           </h1>
-          <p className={styles.lead}>Escucha la obra, sigue cada nota y descubre dónde poner los dedos.</p>
+          <p className={styles.lead}>
+            Escucha cada obra, sigue la partitura viva y descubre dónde poner los dedos.
+          </p>
           <div className={styles.actions}>
-            <Link href="/workspace/aurora-de-cristal" className={styles.primary} aria-label="Probar el estudio con Aurora de Cristal">
+            <Link href="/workspace/aurora-de-cristal" className={styles.primary}>
               Probar el estudio <ArrowForwardRounded fontSize="small" />
             </Link>
-            <Link href="/biblioteca" className={styles.more}>
-              Explorar biblioteca <ArrowForwardRounded fontSize="small" />
+            <Link href="/biblioteca" className={styles.textLink}>
+              Explorar biblioteca
             </Link>
           </div>
-        </div>
-        <div className={styles.cover}>
-          <div className={styles.photo}>
-            <Image
-              src="/estudio-guitarra.webp"
-              alt="Manos de un intérprete tocando una guitarra clásica de cedro"
-              fill
-              loading="eager"
-              fetchPriority="high"
-              sizes="(max-width: 510px) calc(100vw - 40px), (max-width: 800px) min(610px, 100vw - 48px), (max-width: 1280px) 46vw, 576px"
-            />
-          </div>
-          <GuitarSample />
-        </div>
-        <Link className={styles.creator} href="/pricing#creador">
-          Quiero publicar una obra <ArrowOutwardRounded fontSize="small" />
-        </Link>
-      </section>
-      <section className={styles.collection} aria-labelledby="obras">
-        <div className={styles.sectionTitle}>
-          <h2 id="obras">Explora las obras</h2>
-          <Link href="/biblioteca" className={styles.more}>
-            Ver todas <ArrowForwardRounded fontSize="small" />
+          <Link className={styles.creator} href="/pricing#creador">
+            Publicar una obra <ArrowForwardRounded fontSize="inherit" />
           </Link>
         </div>
-        {works.map((w) => (
-          <article className={styles.work} key={w.slug}>
-            <div className={styles.thumbnail}>
+
+        <a href="#explorar" className={styles.scroll}>
+          Desplazar <ArrowDownwardRounded fontSize="inherit" />
+        </a>
+        <Link href="/workspace/aurora-de-cristal" className={styles.preview}>
+          <span className={styles.bars} aria-hidden="true"><i /><i /><i /><i /></span>
+          <span>
+            <small>Vista previa · violín</small>
+            <strong>La3 · 3.ª cuerda, traste 2</strong>
+          </span>
+          <ArrowOutwardRounded fontSize="small" />
+        </Link>
+      </section>
+
+      <div className={styles.explore} id="explorar">
+        <form action="/biblioteca" className={styles.search} role="search">
+          <SearchRounded />
+          <input name="q" type="search" placeholder="Buscar obra o compositor…" aria-label="Buscar obra o compositor" />
+          <button type="submit">Explorar</button>
+        </form>
+        <nav className={styles.chips} aria-label="Instrumentos">
+          {instruments.map((name) => (
+            <Link key={name} href={{ pathname: "/biblioteca", query: { instrumento: name } }}>
+              {name}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      <section className={styles.collection} aria-labelledby="obras">
+        <header className={styles.sectionTitle}>
+          <p className={styles.sectionKicker}>Repertorio seleccionado</p>
+          <h2 id="obras">Obras destacadas</h2>
+          <p>Ediciones listas para escuchar, aislar pistas y ensayar.</p>
+          <Link href="/biblioteca" className={styles.textLink}>
+            Ver biblioteca
+          </Link>
+        </header>
+        <div className={styles.worksGrid}>
+          {works.map((w) => (
+            <article className={styles.work} key={w.slug}>
               <Image
                 src={w.image}
                 fill
                 alt=""
-                sizes="(max-width: 510px) 58px, (max-width: 800px) 76px, (max-width: 1050px) 84px, 100px"
-                style={{ objectPosition: w.bpm === 78 ? "80% center" : "center" }}
+                sizes="(max-width: 800px) 75vw, 420px"
+                style={{ objectPosition: w.position }}
               />
-            </div>
-            <div>
-              <h3>
-                <Link href={"/obra/" + w.slug}>{w.name}</Link>
-              </h3>
-              <p>{w.info}</p>
-            </div>
-            <span className={styles.bpm}>{w.bpm} BPM</span>
-            <span className={styles.access} data-open={w.access === "Acceso libre"}>
-              {w.access}
-            </span>
-            <Link
-              href={"/workspace/" + w.slug}
-              className={styles.open}
-              aria-label={"Abrir en el estudio · " + w.name}
-            >
-              <span>Abrir en el estudio</span>
-              <ArrowOutwardRounded fontSize="small" />
-            </Link>
-          </article>
-        ))}
+              <span className={styles.access}>{w.access}</span>
+              <div className={styles.workBody}>
+                <p>{w.info} · {w.bpm} BPM</p>
+                <h3>
+                  <Link href={"/obra/" + w.slug} className={styles.cardLink}>{w.name}</Link>
+                </h3>
+                <Link href={"/workspace/" + w.slug} className={styles.open} aria-label={"Abrir en el estudio · " + w.name}>
+                  Abrir estudio <ArrowOutwardRounded fontSize="inherit" />
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
       </section>
+
       <section className={styles.encounter}>
-        <div>
-          <p className={styles.kicker}>Comunidad</p>
-          <h2>Comparte tu música</h2>
-          <p>Publica arreglos, conoce a otros intérpretes y comparte tu forma de tocar.</p>
-          <Link className={styles.more} href="/comunidad">
-            Conocer a los músicos <ArrowForwardRounded fontSize="small" />
+        <article className={styles.concertCard}>
+          <Image src="/hero-cello.png" alt="Detalle de un violonchelo iluminado en una sala de conciertos" fill sizes="(max-width: 800px) 100vw, 60vw" />
+          <div className={styles.concertCopy}>
+            <p className={styles.kicker}>En directo</p>
+            <h2>Conciertos y encuentros</h2>
+            <p>Recitales, lecturas de ensamble y clases magistrales alrededor de la música.</p>
+            <Link className={styles.lightButton} href="/conciertos">
+              Explorar conciertos <ArrowForwardRounded fontSize="small" />
+            </Link>
+          </div>
+        </article>
+        <article className={styles.communityCard}>
+          <p className={styles.sectionKicker}>Comunidad de intérpretes</p>
+          <h2>Tu música también tiene un lugar aquí.</h2>
+          <p>Publica arreglos, comparte tu trabajo y encuentra a otros músicos con quienes crecer.</p>
+          <Link className={styles.primary} href="/comunidad">
+            Conocer la comunidad <ArrowForwardRounded fontSize="small" />
           </Link>
-        </div>
-        <div className={styles.recital}>
-          <Image
-            src="/tocando_piano.jpeg"
-            alt="Interpretación al piano"
-            fill
-            sizes="(max-width: 800px) min(610px, 100vw - 40px), (max-width: 1280px) 48vw, 600px"
-          />
-          <Link href="/conciertos">
-            Ver conciertos <ArrowForwardRounded fontSize="small" />
+          <Link className={styles.creator} href="/pricing#creador">
+            ¿Eres creador? Publica tu obra <ArrowForwardRounded fontSize="inherit" />
           </Link>
-        </div>
+        </article>
       </section>
+
       <footer className={styles.footer}>
-        <span>© 2026 Contemporáneo · Creación de Miguel Nicolás</span>
+        <strong>Contemporáneo</strong>
+        <p>Música clásica. Experiencia contemporánea.</p>
         <nav aria-label="Enlaces del pie">
           <Link href="/pricing">Planes</Link>
           <Link href="/comunidad">Comunidad</Link>
           <Link href="/mi-cuenta">Mi cuenta</Link>
         </nav>
+        <small>© 2026 Contemporáneo · Creación de Miguel Nicolás</small>
       </footer>
     </main>
   );
