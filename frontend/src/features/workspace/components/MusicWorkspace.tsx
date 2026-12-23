@@ -237,19 +237,25 @@ function WorkspacePlayer({
   const hideControlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 1023px)");
+    const compactMedia = window.matchMedia("(max-width: 1023px)");
+    const wideMedia = window.matchMedia("(min-width: 1280px)");
     const syncPanels = () => {
-      setCompactWorkspace(media.matches);
-      if (media.matches) {
+      setCompactWorkspace(compactMedia.matches);
+      if (compactMedia.matches) {
         setTracksPanelOpen(false);
         setToolsPanelOpen(false);
       } else {
         setTracksPanelOpen(true);
+        setToolsPanelOpen(wideMedia.matches);
       }
     };
     syncPanels();
-    media.addEventListener("change", syncPanels);
-    return () => media.removeEventListener("change", syncPanels);
+    compactMedia.addEventListener("change", syncPanels);
+    wideMedia.addEventListener("change", syncPanels);
+    return () => {
+      compactMedia.removeEventListener("change", syncPanels);
+      wideMedia.removeEventListener("change", syncPanels);
+    };
   }, []);
 
   useEffect(() => {
@@ -372,14 +378,14 @@ function WorkspacePlayer({
           <div
             role="group"
             aria-label="Vista del reproductor"
-            className="inline-flex h-10 items-center rounded-full border border-[#d9c3b4] bg-[#f6ece4] p-0.5 shadow-sm lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2"
+            className="inline-flex h-10 w-[216px] items-center rounded-full border border-[#d9c3b4] bg-[#f6ece4] p-0.5 shadow-sm lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2"
           >
             <button
               type="button"
               aria-pressed={playerMode === "easy"}
               onClick={() => changePlayerMode("easy")}
               className={
-                "h-8 rounded-full px-3.5 text-xs font-bold transition " +
+                "h-8 min-w-0 flex-1 rounded-full px-2 text-xs font-bold transition " +
                 (playerMode === "easy"
                   ? "bg-[#8d3f21] text-white shadow-sm"
                   : "text-[#634b40] hover:text-[#201816]")
@@ -392,7 +398,7 @@ function WorkspacePlayer({
               aria-pressed={playerMode === "pro"}
               onClick={() => changePlayerMode("pro")}
               className={
-                "h-8 rounded-full px-3.5 text-xs font-bold transition " +
+                "h-8 min-w-0 flex-1 rounded-full px-2 text-xs font-bold transition " +
                 (playerMode === "pro"
                   ? "bg-[#201816] text-white shadow-sm"
                   : "text-[#634b40] hover:text-[#201816]")
@@ -566,7 +572,7 @@ function WorkspacePlayer({
       </section>
       ) : null}
 
-      <div aria-hidden={playerMode === "easy"} className={playerMode === "easy" ? "pointer-events-none fixed -left-[3000px] top-0 h-[720px] w-[1000px] overflow-hidden opacity-0 invisible" : "order-2 grid min-h-0 flex-1 bg-[#f6efe6] lg:order-none " + (focusMode ? "lg:grid-cols-[minmax(0,1fr)]" : tracksPanelOpen ? (toolsPanelOpen ? "lg:grid-cols-[240px_minmax(0,1fr)_220px]" : "lg:grid-cols-[240px_minmax(0,1fr)_56px]") : (toolsPanelOpen ? "lg:grid-cols-[56px_minmax(0,1fr)_220px]" : "lg:grid-cols-[56px_minmax(0,1fr)_56px]"))}>
+      <div aria-hidden={playerMode === "easy"} className={playerMode === "easy" ? "pointer-events-none fixed -left-[3000px] top-0 h-[720px] w-[1000px] overflow-hidden opacity-0 invisible" : "order-2 grid min-h-0 flex-1 bg-[#f6efe6] transition-[grid-template-columns] duration-300 ease-in-out lg:order-none " + (focusMode ? "lg:grid-cols-[minmax(0,1fr)]" : tracksPanelOpen ? (toolsPanelOpen ? "lg:grid-cols-[220px_minmax(0,1fr)_210px]" : "lg:grid-cols-[220px_minmax(0,1fr)_54px]") : (toolsPanelOpen ? "lg:grid-cols-[54px_minmax(0,1fr)_210px]" : "lg:grid-cols-[54px_minmax(0,1fr)_54px]"))}>
         {compactWorkspace && playerMode === "pro" && !focusMode && (tracksPanelOpen || toolsPanelOpen) ? <button type="button" aria-label="Cerrar panel" onClick={() => { const closeTracks=tracksPanelOpen; setTracksPanelOpen(false); setToolsPanelOpen(false); (closeTracks ? tracksPanelButton : toolsPanelButton).current?.focus(); }} className="fixed inset-0 z-40 bg-[#241a17]/20 backdrop-blur-[6px] lg:hidden" /> : null}
         {!focusMode && playerMode === "pro" ? <aside id="workspace-tracks" aria-label="Pistas e instrumentos" aria-modal={compactWorkspace && tracksPanelOpen ? true : undefined} role={compactWorkspace && tracksPanelOpen ? "dialog" : undefined} data-has-solo={snapshot.tracks.some((track) => track.solo)} className={"order-2 flex min-h-0 min-w-0 flex-col border-t border-[#e7ddd6] bg-[#fffaf6] transition-[width,transform,opacity] duration-200 lg:order-1 lg:border-r lg:border-t-0 " + (compactWorkspace ? (tracksPanelOpen ? "fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+7rem)] z-50 max-h-[min(68dvh,580px)] overflow-auto rounded-2xl border shadow-2xl backdrop-blur-md lg:static lg:z-auto lg:max-h-none lg:rounded-none lg:shadow-none" : "hidden lg:flex") : "")}>
           <div className={"flex min-h-[60px] items-center border-b border-[#e7ddd6] " + (tracksPanelOpen ? "justify-between px-4 py-3" : "justify-center px-1 py-2")}>
@@ -656,7 +662,7 @@ function WorkspacePlayer({
             </div>
           </div>
 
-          <div ref={scrollRef} className={"relative min-h-0 flex-1 overflow-auto bg-[#f6efe6] p-3 pb-[112px] sm:p-5 sm:pb-[112px] lg:p-6 lg:pb-[112px] " + (isFullscreen ? "pb-36 sm:pb-32" : "")}>
+          <div ref={scrollRef} className={"relative min-h-0 flex-1 overflow-auto bg-[#f6efe6] p-3 pb-[176px] sm:p-5 sm:pb-[176px] lg:p-6 lg:pb-[176px] " + (isFullscreen ? "pb-36 sm:pb-32" : "")}>
             {snapshot.phase === "loading" || editionLoading ? (
               <div className="absolute inset-x-0 top-0 z-20 h-1 overflow-hidden bg-[#ead8ca]">
                 <div className="h-full w-1/2 animate-pulse bg-[#8d3f21]" />
@@ -668,7 +674,7 @@ function WorkspacePlayer({
                 <span className="mt-1 block">{snapshot.error}</span>
               </div>
             ) : null}
-            <div className="mx-auto min-h-full max-w-[960px] overflow-hidden rounded-xl border border-[#e1d7cf] bg-white shadow-[0_12px_34px_rgba(83,54,42,0.10)]">
+            <div className="mx-auto min-h-full max-w-[960px] overflow-hidden rounded-2xl border border-[#e1d7cf] bg-white shadow-[0_12px_34px_rgba(83,54,42,0.10)]">
               <div ref={containerRef} className="alphatab-score w-full" />
               {snapshot.credits.length > 0 && <footer className="space-y-1 px-5 pb-7 pt-4 text-center text-xs leading-5 text-[#725f57]">{snapshot.credits.map((credit,i)=><p key={i}>{credit}</p>)}</footer>}
             </div>
@@ -793,7 +799,7 @@ function WorkspacePlayer({
         </aside> : null}
       </div>
 
-      <section aria-label="Controles de reproducción" className="ct-transport order-3 mx-auto grid min-h-[82px] w-full max-w-[1180px] shrink-0 gap-1.5 rounded-[24px] border border-[#e5d8ce] bg-[#fffdfb]/95 px-3 py-2.5 shadow-[0_8px_28px_rgba(66,43,34,0.10)] backdrop-blur-sm sm:gap-3 sm:px-5 lg:order-none lg:grid-cols-[220px_minmax(300px,1fr)_220px] lg:items-center">
+      <section aria-label="Controles de reproducción" className="ct-transport order-3 mx-auto grid min-h-[82px] w-full max-w-[1080px] shrink-0 gap-1.5 rounded-[24px] border border-[#e5d8ce] bg-[#fffdfb]/95 px-3 py-2.5 shadow-[0_8px_28px_rgba(66,43,34,0.10)] backdrop-blur-sm sm:gap-3 sm:px-5 lg:order-none lg:flex lg:items-center lg:justify-between lg:gap-4">
         <div className="hidden min-w-0 items-center gap-3 lg:flex">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-md bg-[#eadbd1] text-[#913b1d]">
             <LibraryMusicRoundedIcon />
@@ -804,8 +810,8 @@ function WorkspacePlayer({
           </div>
         </div>
 
-        <div className="min-w-0">
-          <div className="flex items-center justify-center gap-2">
+        <div className="min-w-0 lg:shrink-0">
+          <div className="flex items-center justify-center gap-1 sm:gap-2">
             <ToolButton label={snapshot.metronomeEnabled ? "Desactivar metrónomo" : "Activar metrónomo"} active={snapshot.metronomeEnabled} onClick={actions.toggleMetronome}>
               <GraphicEqRoundedIcon />
             </ToolButton>
@@ -829,7 +835,9 @@ function WorkspacePlayer({
               <LoopRoundedIcon />
             </ToolButton>
           </div>
-          <div className="mt-2 grid grid-cols-[42px_1fr_42px] items-center gap-2 text-[11px] font-semibold tabular-nums text-[#746159]">
+        </div>
+
+        <div className="mx-auto grid w-full max-w-[390px] min-w-0 grid-cols-[36px_minmax(0,1fr)_36px] items-center gap-1.5 text-[10px] font-semibold tabular-nums text-[#746159] lg:mx-0 lg:flex-1">
             <span>{formatTime(snapshot.positionMs)}</span>
             <input
               aria-label="Posición de reproducción"
@@ -843,21 +851,15 @@ function WorkspacePlayer({
               className="w-full accent-[#9a4525]"
             />
             <span className="text-right">{formatTime(snapshot.durationMs)}</span>
-          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-end">
-          <div className="flex items-center gap-1 rounded-full border border-[#e8d9ce] bg-[#fffaf6] px-1">
-            <button type="button" aria-label="Bajar un semitono" onClick={() => actions.setTranspose(snapshot.transposeSemitones - 1)} className="grid h-11 w-11 place-items-center rounded-full text-[#765e53] hover:bg-[#f2e6de] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8d3f21]">−</button>
-            <span className="min-w-8 text-center text-xs font-bold tabular-nums text-[#604b42]">{snapshot.transposeSemitones > 0 ? "+" : ""}{snapshot.transposeSemitones}</span>
-            <button type="button" aria-label="Subir un semitono" onClick={() => actions.setTranspose(snapshot.transposeSemitones + 1)} className="grid h-11 w-11 place-items-center rounded-full text-[#765e53] hover:bg-[#f2e6de] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8d3f21]">+</button>
-          </div>
+        <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[#eee4dd] pt-1 lg:shrink-0 lg:justify-end lg:border-0 lg:pt-0">
           <SpeedRoundedIcon className="text-[#765e53]" fontSize="small" />
           <select
             aria-label="Velocidad"
             value={snapshot.playbackSpeed}
             onChange={(event) => actions.setPlaybackSpeed(Number(event.target.value))}
-            className="h-9 rounded-md border border-[#e1d4cc] bg-white px-2 text-xs font-bold text-[#523d34]"
+            className="h-9 rounded-lg border border-[#e1d4cc] bg-white px-2 text-xs font-bold text-[#523d34]"
           >
             {[0.5, 0.75, 1, 1.25, 1.5].map(speed => (
               <option key={speed} value={speed}>{String(speed).replace(".", ",")}×</option>
