@@ -44,7 +44,6 @@ type CatalogWork = {
 
 type CatalogMetadata = {
   instruments: Array<{ id: string; slug: string; name: string }>;
-  tags: Array<{ id: string; slug: string; name: string }>;
 };
 
 const levelLabels: Record<string, string> = {
@@ -76,12 +75,11 @@ const accessLabels: Record<string, { label: string; badge: string }> = {
 
 export default function PublicCatalog() {
   const [works, setWorks] = useState<CatalogWork[]>([]);
-  const [metadata, setMetadata] = useState<CatalogMetadata>({ instruments: [], tags: [] });
+  const [metadata, setMetadata] = useState<CatalogMetadata>({ instruments: [] });
   const [query, setQuery] = useState("");
   const [instrument, setInstrument] = useState("");
   const [level, setLevel] = useState("");
   const [accessTier, setAccessTier] = useState("");
-  const [selectedTag, setSelectedTag] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -91,7 +89,7 @@ export default function PublicCatalog() {
   const currentRequest=useRef<AbortController|null>(null);
   useEffect(()=>()=>currentRequest.current?.abort(),[]);
   const fetchCatalog = useCallback(
-    async (filters: { query: string; instrument: string; level: string; accessTier: string; tag: string }) => {
+    async (filters: { query: string; instrument: string; level: string; accessTier: string }) => {
       currentRequest.current?.abort();
       const request=new AbortController();
       currentRequest.current=request;
@@ -103,7 +101,6 @@ export default function PublicCatalog() {
         if (filters.instrument) params.set("instrument", filters.instrument);
         if (filters.level) params.set("level", filters.level);
         if (filters.accessTier) params.set("accessTier", filters.accessTier);
-        if (filters.tag) params.set("tag", filters.tag);
         const suffix = params.toString() ? `?${params.toString()}` : "";
         const response = await fetch(`/api/catalog/works${suffix}`, { cache: "no-store",signal:request.signal });
         const payload = await response.json();
@@ -133,7 +130,6 @@ export default function PublicCatalog() {
         if (active && data) {
           setMetadata({
             instruments: data.instruments ?? [],
-            tags: data.tags ?? [],
           });
         }
       })
@@ -145,13 +141,13 @@ export default function PublicCatalog() {
   }, []);
 
   useEffect(() => {
-    const pending = window.setTimeout(()=>void fetchCatalog({query,instrument,level,accessTier,tag:selectedTag}),query.trim()?250:0);
+    const pending = window.setTimeout(()=>void fetchCatalog({query,instrument,level,accessTier}),query.trim()?250:0);
     return ()=>clearTimeout(pending);
-  }, [query,instrument,level,accessTier,selectedTag,fetchCatalog]);
+  }, [query,instrument,level,accessTier,fetchCatalog]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void fetchCatalog({ query, instrument, level, accessTier, tag: selectedTag });
+    void fetchCatalog({ query, instrument, level, accessTier });
   }
 
   function clearFilters() {
@@ -159,8 +155,6 @@ export default function PublicCatalog() {
     setInstrument("");
     setLevel("");
     setAccessTier("");
-    setSelectedTag("");
-
   }
 
   async function toggleFavorite(id: string) {
@@ -183,21 +177,23 @@ export default function PublicCatalog() {
     }
   }
 
-  const hasActiveFilters = Boolean(query.trim() || instrument || level || accessTier || selectedTag);
+  const hasActiveFilters = Boolean(query.trim() || instrument || level || accessTier);
 
   return (
     <div className="mt-7 space-y-6">
-      <div className="ct-library rounded-2xl border border-[#e6d5c8] bg-white/90 p-3 shadow-[0_14px_40px_rgba(84,45,26,0.06)] backdrop-blur sm:p-7">
-        <form data-expanded={filtersOpen} onSubmit={submitSearch} className="grid gap-3 lg:grid-cols-[1.6fr_1fr_0.9fr_0.9fr_auto]">
-          <label className="relative block">
+      <div className="ct-library rounded-[1.35rem] border border-[#e6d5c8] bg-white/90 p-3 shadow-[0_14px_40px_rgba(84,45,26,0.06)] backdrop-blur sm:p-4">
+        <form data-expanded={filtersOpen} onSubmit={submitSearch} className="grid gap-2.5 lg:grid-cols-[minmax(15rem,1.7fr)_minmax(11rem,1fr)_minmax(9rem,.8fr)_minmax(10rem,.9fr)_auto]">
+          <label className="relative block min-w-0">
             <span className="sr-only">Buscar obra, compositor o instrumento</span>
-            <SearchRoundedIcon className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8d3f21]" fontSize="small" />
+            <SearchRoundedIcon className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8d3f21]" fontSize="small" />
             <input
+              type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar obra, compositor o instrumento"
-              className="h-12 w-full rounded-xl border border-[#dfd0c5] bg-[#fffdfb] pl-11 pr-4 text-sm text-[#201816] outline-none transition placeholder:text-[#746356] focus:border-[#8d3f21] focus:bg-white focus:ring-2 focus:ring-[#8d3f21]/10"
+              placeholder="Obra, compositor o instrumento"
+              className="h-12 w-full rounded-xl border border-[#dfd0c5] bg-[#fffdfb] pl-11 pr-10 text-sm text-[#201816] outline-none transition placeholder:text-[#746356] hover:border-[#c9aa96] focus:border-[#8d3f21] focus:bg-white focus:ring-2 focus:ring-[#8d3f21]/10"
             />
+            {query ? <button type="button" aria-label="Borrar búsqueda" onClick={() => setQuery("")} className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-[#806c61] transition hover:bg-[#f5ece5] hover:text-[#8d3f21]"><ClearRoundedIcon sx={{ fontSize: 17 }} /></button> : null}
           </label>
 
           <label className="block">
@@ -205,7 +201,7 @@ export default function PublicCatalog() {
             <select
               value={instrument}
               onChange={(e) => setInstrument(e.target.value)}
-              className="h-12 w-full rounded-xl border border-[#dfd0c5] bg-[#fffdfb] px-3.5 text-sm font-medium text-[#3b2c26] outline-none transition focus:border-[#8d3f21]"
+              className="h-12 w-full rounded-xl border border-[#dfd0c5] bg-[#fffdfb] px-3.5 text-sm font-medium text-[#3b2c26] outline-none transition hover:border-[#c9aa96] focus:border-[#8d3f21] focus:ring-2 focus:ring-[#8d3f21]/10"
             >
               <option value="">Todos los instrumentos</option>
               {metadata.instruments.map((item) => (
@@ -221,7 +217,7 @@ export default function PublicCatalog() {
             <select
               value={level}
               onChange={(e) => setLevel(e.target.value)}
-              className="h-12 w-full rounded-xl border border-[#dfd0c5] bg-[#fffdfb] px-3.5 text-sm font-medium text-[#3b2c26] outline-none transition focus:border-[#8d3f21]"
+              className="h-12 w-full rounded-xl border border-[#dfd0c5] bg-[#fffdfb] px-3.5 text-sm font-medium text-[#3b2c26] outline-none transition hover:border-[#c9aa96] focus:border-[#8d3f21] focus:ring-2 focus:ring-[#8d3f21]/10"
             >
               <option value="">Cualquier nivel</option>
               <option value="beginner">Inicial</option>
@@ -236,7 +232,7 @@ export default function PublicCatalog() {
             <select
               value={accessTier}
               onChange={(e) => setAccessTier(e.target.value)}
-              className="h-12 w-full rounded-xl border border-[#dfd0c5] bg-[#fffdfb] px-3.5 text-sm font-medium text-[#3b2c26] outline-none transition focus:border-[#8d3f21]"
+              className="h-12 w-full rounded-xl border border-[#dfd0c5] bg-[#fffdfb] px-3.5 text-sm font-medium text-[#3b2c26] outline-none transition hover:border-[#c9aa96] focus:border-[#8d3f21] focus:ring-2 focus:ring-[#8d3f21]/10"
             >
               <option value="">Todo el catálogo</option>
               <option value="free">Acceso libre</option>
@@ -248,47 +244,15 @@ export default function PublicCatalog() {
 
           <button
             type="submit"
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#8d3f21] px-6 text-sm font-bold text-white shadow-sm transition hover:bg-[#733217]"
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#8d3f21] px-5 text-sm font-bold text-white shadow-[0_5px_12px_rgba(111,49,25,.16)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#733217] hover:shadow-[0_8px_18px_rgba(111,49,25,.2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8d3f21] active:translate-y-0"
           >
             <SearchRoundedIcon fontSize="small" />
             Buscar
           </button>
-          <button type="button" className="flex min-h-11 items-center justify-center gap-2 text-sm font-semibold text-[#8d3f21] lg:hidden" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(!filtersOpen)}><TuneRoundedIcon fontSize="small"/>{filtersOpen?"Ocultar filtros":"Filtros"}{[instrument,level,accessTier,selectedTag].filter(Boolean).length>0?" · "+[instrument,level,accessTier,selectedTag].filter(Boolean).length:""}</button>
+          <button type="button" className="flex min-h-10 items-center justify-center gap-2 text-sm font-semibold text-[#8d3f21] lg:hidden" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(!filtersOpen)}><TuneRoundedIcon fontSize="small"/>{filtersOpen?"Ocultar filtros":"Filtrar por instrumento, nivel y acceso"}{[instrument,level,accessTier].filter(Boolean).length>0?" · "+[instrument,level,accessTier].filter(Boolean).length:""}</button>
         </form>
 
-        {metadata.tags.length > 0 || hasActiveFilters ? (
-          <div className={(filtersOpen?"flex":"hidden lg:flex")+" mt-4 flex-wrap items-center gap-2 border-t border-[#f0e4db] pt-4"}>
-            <span className="mr-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#8b6f60]">Colecciones:</span>
-            {metadata.tags.slice(0, 10).map((tag) => {
-              const active = selectedTag === tag.slug || selectedTag === tag.name;
-              return (
-                <button aria-pressed={active}
-                  key={tag.id}
-                  type="button"
-                  onClick={() => setSelectedTag(active ? "" : tag.slug || tag.name)}
-                  className={
-                    "rounded-full border px-3 py-1 text-xs font-semibold transition " +
-                    (active
-                      ? "border-[#8d3f21] bg-[#8d3f21] text-white"
-                      : "border-[#e6d7cc] bg-[#fffaf6] text-[#66534a] hover:border-[#c89278] hover:text-[#8d3f21]")
-                  }
-                >
-                  #{tag.name}
-                </button>
-              );
-            })}
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="ml-auto inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-[#8d3f21] hover:bg-[#f7ece4]"
-              >
-                <ClearRoundedIcon sx={{ fontSize: 15 }} />
-                Restablecer filtros
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        {hasActiveFilters ? <div className="mt-3 flex justify-end border-t border-[#f0e4db] pt-2.5"><button type="button" onClick={clearFilters} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#8d3f21] transition hover:bg-[#f7ece4]"><ClearRoundedIcon sx={{ fontSize: 15 }} />Limpiar búsqueda y filtros</button></div> : null}
       </div>
 
       {error ? (
