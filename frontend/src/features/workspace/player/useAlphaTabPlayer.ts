@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlphaTabPlayerController,
   initialPlayerSnapshot,
@@ -30,17 +30,22 @@ export function useAlphaTabPlayer(sourceUrl: string, title: string, composer: st
     };
   }, [sourceUrl, title, composer]);
 
+  const setGuideMix = useCallback((indices: number[] | null) => controllerRef.current?.setGuideMix(indices), []);
+
   return {
     containerRef,
     scrollRef,
     snapshot,
     actions: {
+      setGuideMix,
       playPause: () => controllerRef.current?.playPause(),
       stop: () => controllerRef.current?.stop(),
       restart: () => controllerRef.current?.restart(),
       seek: (positionMs: number) => controllerRef.current?.seek(positionMs),
       setPlaybackSpeed: (speed: number) => controllerRef.current?.setPlaybackSpeed(speed),
       toggleLooping: () => controllerRef.current?.toggleLooping(),
+      applyLoopRange: (startTick: number, endTick: number) => controllerRef.current?.applyLoopRange(startTick, endTick),
+      clearLoopRange: () => controllerRef.current?.clearLoopRange(),
       toggleMetronome: () => controllerRef.current?.toggleMetronome(),
       toggleCountIn: () => controllerRef.current?.toggleCountIn(),
       setZoom: (zoom: number) => controllerRef.current?.setZoom(zoom),

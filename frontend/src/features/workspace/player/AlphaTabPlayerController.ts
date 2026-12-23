@@ -14,11 +14,25 @@ export type PlayerTrack = {
   index: number;
   name: string;
   instrument: string;
+  program: number;
+  tuning: number[];
+  range: [number, number] | null;
   visible: boolean;
   muted: boolean;
   solo: boolean;
   volume: number;
   supportsTablature: boolean;
+};
+
+export type ActiveVisualNote = {
+  trackIndex: number;
+  attack: number;
+  writtenMidi: number;
+  midi: number;
+  labelEs: string;
+  labelStd: string;
+  guitarString: number | null; // 1 = 1ra cuerda aguda (Mi4), 6 = 6ta cuerda grave (Mi2)
+  fret: number | null;
 };
 
 export type PlayerSnapshot = {
@@ -39,13 +53,24 @@ export type PlayerSnapshot = {
   countInEnabled: boolean;
   looping: boolean;
   loopRangeSelected: boolean;
+  loopStartTick: number | null;
+  loopEndTick: number | null;
   soundFontProgress: number;
   soundFontLabel: string;
+  currentMeasure: number;
+  credits: string[];
+  beat: number;
+  beatsPerBar: number;
+  activeNotes: ActiveVisualNote[];
+  detectedChord: string | null;
   tracks: PlayerTrack[];
   error: string | null;
 };
 
 type Listener = (snapshot: PlayerSnapshot) => void;
+
+export const MAX_MASTER_VOLUME = 1.5;
+const volumeKey = "contemporaneo:master-volume";
 
 export const initialPlayerSnapshot: PlayerSnapshot = {
   phase: "idle",
@@ -57,25 +82,57 @@ export const initialPlayerSnapshot: PlayerSnapshot = {
   endTick: 0,
   playbackSpeed: 1,
   zoom: 0.9,
-  masterVolume: 0.8,
+  masterVolume: 1,
   transposeSemitones: 0,
-  notationMode: "score-tab",
+  notationMode: "score",
   listeningMode: "all",
   metronomeEnabled: false,
   countInEnabled: false,
   looping: false,
   loopRangeSelected: false,
+  loopStartTick: null,
+  loopEndTick: null,
   soundFontProgress: 0,
   soundFontLabel,
+  currentMeasure: 1,
+  credits: [],
+  beat: 1,
+  beatsPerBar: 4,
+  activeNotes: [],
+  detectedChord: null,
   tracks: [],
   error: null,
 };
+
+const NOTE_NAMES_ES = ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"];
+const NOTE_NAMES_STD = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+function detectSimpleChord(midis: number[]): string | null {
+  const uniquePitchClasses = Array.from(new Set(midis.map((m) => ((m % 12) + 12) % 12)));
+  if (uniquePitchClasses.length !== 3) return null;
+  const set = new Set(uniquePitchClasses);
+  for (const root of uniquePitchClasses) {
+    const hasMaj3 = set.has((root + 4) % 12);
+    const hasMin3 = set.has((root + 3) % 12);
+    const hasFifth = set.has((root + 7) % 12);
+    if (hasMaj3 && hasFifth) {
+      return `${NOTE_NAMES_ES[root]} Mayor (${NOTE_NAMES_STD[root]})`;
+    }
+    if (hasMin3 && hasFifth) {
+      return `${NOTE_NAMES_ES[root]} menor (${NOTE_NAMES_STD[root]}m)`;
+    }
+  }
+  return null;
+}
 
 export class AlphaTabPlayerController {
   private api: AlphaTabApi | null = null;
   private snapshot: PlayerSnapshot = initialPlayerSnapshot;
   private listeners = new Set<Listener>();
   private disposed = false;
+  private startingAudio = false;
+  private pendingAction: "pause" | "stop" | "restart" | null = null;
+  private soloRestore: { tracks: Array<{ index: number; muted: boolean; solo: boolean }>; mode: ListeningMode } | null = null;
+  private lastTrackVolumes = new Map<number, number>();
 
   subscribe(listener: Listener) {
     this.listeners.add(listener);
@@ -90,7 +147,16 @@ export class AlphaTabPlayerController {
     presentation: { title: string; composer: string },
   ) {
     this.disposed = false;
-    this.update({ phase: "loading", error: null });
+    let masterVolume = initialPlayerSnapshot.masterVolume;
+    try {
+      const saved = window.sessionStorage.getItem(volumeKey);
+      if (saved?.trim() && Number(saved) >= 0 && Number(saved) <= MAX_MASTER_VOLUME) {
+        masterVolume = Number(saved);
+      }
+    } catch {
+      // Storage may be disabled. Audio still works at its default level.
+    }
+    this.update({ phase: "loading", error: null, masterVolume });
 
     try {
       const alphaTab = await import("@coderline/alphatab");
@@ -101,6 +167,8 @@ export class AlphaTabPlayerController {
           fontDirectory: "/font/",
           useWorkers: true,
         },
+        // Render credits as wrapping HTML below the engraving, with independent line spacing.
+        notation: { elements: new Map([[alphaTab.NotationElement.ScoreCopyright, false]]) },
         display: {
           layoutMode: alphaTab.LayoutMode.Page,
           staveProfile: alphaTab.StaveProfile.Default,
@@ -108,7 +176,7 @@ export class AlphaTabPlayerController {
           padding: [34, 30, 44, 30],
         },
         player: {
-          playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
+          playerMode: alphaTab.PlayerMode.Disabled,
           soundFont: soundFontUrl,
           bufferTimeInMilliseconds: 750,
           scrollElement,
@@ -120,16 +188,52 @@ export class AlphaTabPlayerController {
       });
 
       this.api = api;
-      api.masterVolume = this.snapshot.masterVolume;
+      // Both workers request the same chunk. Start audio after layout to avoid
+      // concurrent cold cache writes in Edge while keeping engraving isolated.
+      api.renderFinished.on(() => {
+        if (this.disposed || api.settings.player.playerMode !== alphaTab.PlayerMode.Disabled) return;
+        api.settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer;
+        api.updateSettings();
+        api.masterVolume = this.snapshot.masterVolume;
+      });
 
+      const allTracks = new Set<number>();
       api.scoreLoaded.on((score) => {
+        allTracks.clear();
+        const ranges = score.tracks.map((track, i): [number,number] | null => {
+          allTracks.add(i);
+          // Some MusicXML exports number the six tuning lines from the top.
+          // Fix only reversed standard guitar tuning before alphaTab generates MIDI.
+          for (const staff of track.staves) {
+            if (track.playbackInfo.program >= 24 && track.playbackInfo.program <= 31 &&
+                staff.tuning.join(",") === "40,45,50,55,59,64") {
+              staff.tuning.reverse();
+            }
+          }
+          let lo=Infinity, hi=-Infinity;
+          for(const staff of track.staves) for(const bar of staff.bars) for(const voice of bar.voices)
+            for(const beat of voice.beats) for(const note of beat.notes) {
+              lo=Math.min(lo,note.realValue);
+              hi=Math.max(hi,note.realValue);
+            }
+          return Number.isFinite(lo) ? [lo,hi] : null;
+        });
+        const {ScoreStyle, ScoreSubElement} = alphaTab.model;
+        const credits = [ScoreSubElement.Copyright, ScoreSubElement.CopyrightSecondLine].map(key => {
+          const style=score.style?.headerAndFooter.get(key) ?? ScoreStyle.defaultHeaderAndFooter.get(key);
+          return style?.isVisible === false ? "" : style?.buildText(score).trim() || "";
+        });
         score.title = presentation.title;
         score.music = presentation.composer;
         this.update({
           phase: "ready",
+          credits: credits[0] ? credits.filter(Boolean) : [],
           tracks: score.tracks.map((track, index) => ({
             index,
-            name: track.name || "Parte " + (index + 1),
+            name: track.name?.replace(/\s+/g," ").trim() || "Parte " + (index + 1),
+            program: track.playbackInfo.program,
+            range: ranges[index],
+            tuning: [...(track.staves[0]?.tuning ?? [])].sort((a,b)=>b-a),
             instrument: this.resolveInstrumentFamily(track.playbackInfo.program),
             visible: true,
             muted: false,
@@ -144,10 +248,51 @@ export class AlphaTabPlayerController {
         });
       });
 
-      api.playerReady.on(() => this.update({ isPlayerReady: true, soundFontProgress: 1 }));
-      api.playerStateChanged.on((event) => this.update({ isPlaying: event.state === 1 }));
+      // The playback clock covers all parts, even when the professional score only renders one.
+      let previousStart = -1;
+      let previousTranspose = NaN;
+      const syncGuide = (tick: number): Partial<PlayerSnapshot> => {
+        const lookup = api.tickCache?.findBeat(allTracks, tick);
+        if (!lookup) {
+          previousStart = -1;
+          return {activeNotes: [], detectedChord: null};
+        }
+        const bar = lookup.masterBar.masterBar;
+        const beatsPerBar = bar.timeSignatureNumerator;
+        const beat = Math.max(1, Math.min(beatsPerBar, 1 + Math.floor((tick - lookup.masterBar.start) * bar.timeSignatureDenominator / 3840)));
+        const pulse = {currentMeasure: bar.index + 1, beat, beatsPerBar};
+        const transpose = this.snapshot.transposeSemitones;
+        if (lookup.start === previousStart && transpose === previousTranspose) return pulse;
+        previousStart = lookup.start;
+        previousTranspose = transpose;
+        const activeNotes: ActiveVisualNote[] = [];
+        for (const item of lookup.beatLookup.highlightedBeats) {
+          const staff = item.beat.voice.bar.staff;
+          const trackIndex = staff.track.index;
+          for (const note of item.beat.notes) {
+            if (note.isPercussion) continue;
+            const midi = note.realValue + transpose;
+            if (!Number.isInteger(midi) || midi < 0 || midi > 127) continue;
+            const writtenMidi = note.displayValueWithoutBend + transpose;
+            const octave = Math.floor(midi / 12) - 1;
+            const strings = this.snapshot.tracks[trackIndex]?.tuning;
+            const row = note.isStringed && !transpose ? strings?.indexOf(note.realValue - note.fret) ?? -1 : -1;
+            activeNotes.push({
+              trackIndex, attack: item.beat.id, midi, writtenMidi,
+              labelEs: NOTE_NAMES_ES[midi%12] + octave,
+              labelStd: NOTE_NAMES_STD[midi%12] + octave,
+              guitarString: row >= 0 ? row + 1 : null,
+              fret: row >= 0 ? note.fret : null,
+            });
+          }
+        }
+        return {...pulse, activeNotes, detectedChord: detectSimpleChord(activeNotes.map(n=>n.midi))};
+      };
+      api.playerReady.on(() => this.update({isPlayerReady:true, soundFontProgress:1, ...syncGuide(api.tickPosition)}));
+      api.playerStateChanged.on(event => this.update({ isPlaying: event.state === 1 }));
       api.playerPositionChanged.on((event) => {
         this.update({
+          ...syncGuide(event.currentTick),
           positionMs: event.currentTime,
           durationMs: event.endTime,
           currentTick: event.currentTick,
@@ -155,7 +300,12 @@ export class AlphaTabPlayerController {
         });
       });
       api.playbackRangeChanged.on((event) => {
-        this.update({ loopRangeSelected: Boolean(event.playbackRange) });
+        const range = event.playbackRange;
+        this.update({
+          loopRangeSelected: Boolean(range),
+          loopStartTick: range ? range.startTick : null,
+          loopEndTick: range ? range.endTick : null,
+        });
       });
       api.soundFontLoad.on((event) => {
         const total = Math.max(event.total, 1);
@@ -181,15 +331,48 @@ export class AlphaTabPlayerController {
 
   playPause() {
     if (!this.api || !this.snapshot.isPlayerReady) return;
-    this.api.playPause();
+    if (this.startingAudio) {
+      this.pendingAction = this.pendingAction === "pause" ? null : "pause";
+      return;
+    }
+    if (this.snapshot.isPlaying) {
+      this.api.pause();
+      return;
+    }
+    const output = this.api.player?.output;
+    if (!output) return;
+    // The AudioWorklet loads asynchronously. Stopping its source before
+    // start() throws in Web Audio, so honor early clicks on the first buffer.
+    this.startingAudio = true;
+    const unsubscribe = output.samplesPlayed.on(() => {
+      unsubscribe();
+      this.startingAudio = false;
+      const action = this.pendingAction;
+      this.pendingAction = null;
+      if (action === "pause") this.api?.pause();
+      else if (action === "stop") this.stop();
+      else if (action === "restart") this.restart();
+    });
+    if (!this.api.play()) {
+      unsubscribe();
+      this.startingAudio = false;
+    }
   }
 
   stop() {
+    if (this.startingAudio) {
+      this.pendingAction = "stop";
+      return;
+    }
     this.api?.stop();
   }
 
   restart() {
     if (!this.api) return;
+    if (this.startingAudio) {
+      this.pendingAction = "restart";
+      return;
+    }
     this.api.stop();
     this.api.timePosition = 0;
   }
@@ -211,6 +394,29 @@ export class AlphaTabPlayerController {
     const looping = !this.snapshot.looping;
     this.api.isLooping = looping;
     this.update({ looping });
+  }
+
+  applyLoopRange(startTick: number, endTick: number) {
+    if (!this.api || endTick <= startTick) return;
+    this.api.playbackRange = { startTick, endTick };
+    this.api.isLooping = true;
+    this.api.tickPosition = startTick;
+    this.update({
+      looping: true,
+      loopRangeSelected: true,
+      loopStartTick: startTick,
+      loopEndTick: endTick,
+    });
+  }
+
+  clearLoopRange() {
+    if (!this.api) return;
+    this.api.playbackRange = null;
+    this.update({
+      loopRangeSelected: false,
+      loopStartTick: null,
+      loopEndTick: null,
+    });
   }
 
   toggleMetronome() {
@@ -237,10 +443,15 @@ export class AlphaTabPlayerController {
   }
 
   setMasterVolume(volume: number) {
-    if (!this.api) return;
-    const nextVolume = Math.max(0, Math.min(volume, 1.5));
-    this.api.masterVolume = nextVolume;
+    if (!Number.isFinite(volume)) return;
+    const nextVolume = Math.max(0, Math.min(volume, MAX_MASTER_VOLUME));
+    if (this.api) this.api.masterVolume = nextVolume;
     this.update({ masterVolume: nextVolume });
+    try {
+      window.sessionStorage.setItem(volumeKey, String(nextVolume));
+    } catch {
+      // Changing the live mix does not require browser storage.
+    }
   }
 
   setTrackVolume(index: number, volume: number) {
@@ -249,6 +460,7 @@ export class AlphaTabPlayerController {
     if (!api || !track) return;
 
     const nextVolume = Math.max(0, Math.min(volume, 1.5));
+    if (nextVolume > 0) this.lastTrackVolumes.set(index, nextVolume);
     api.changeTrackVolume([track], nextVolume);
     this.update({
       tracks: this.snapshot.tracks.map((item) =>
@@ -286,10 +498,32 @@ export class AlphaTabPlayerController {
     this.syncVisibleListeningMode();
   }
 
+  // A temporary guide mix leaves the professional mix and score selection untouched.
+  setGuideMix(indices: number[] | null) {
+    const api=this.api;
+    if(!api?.score) return;
+    const tracks=api.score.tracks;
+    api.changeTrackSolo(tracks, false);
+    api.changeTrackMute(tracks, false);
+    if(indices) {
+      if(indices.length) api.changeTrackSolo(tracks.filter(t=>indices.includes(t.index)),true);
+      for(const t of tracks) api.changeTrackVolume([t],this.snapshot.tracks[t.index]?.volume || 1);
+    } else {
+      for(const track of this.snapshot.tracks) {
+        const part=tracks[track.index];
+        if (!part) continue;
+        api.changeTrackVolume([part],track.volume);
+        if(track.solo) api.changeTrackSolo([part],true);
+        if(track.muted) api.changeTrackMute([part],true);
+      }
+    }
+  }
+
   setListeningMode(mode: ListeningMode) {
     const api = this.api;
     const score = api?.score;
     if (!api || !score) return;
+    this.soloRestore = null;
     if (mode === "custom") {
       this.update({ listeningMode: mode });
       return;
@@ -334,8 +568,16 @@ export class AlphaTabPlayerController {
     if (!api || !track) return;
 
     const current = this.snapshot.tracks.find((item) => item.index === index);
+    if (!current) return;
+    if (current.volume === 0) {
+      this.setTrackVolume(index, this.lastTrackVolumes.get(index) ?? 1);
+      if (!current.muted) return;
+    }
     const muted = !current?.muted;
     api.changeTrackMute([track], muted);
+    if (this.soloRestore) {
+      this.soloRestore.tracks = this.soloRestore.tracks.map((item) => item.index === index ? { ...item, muted } : item);
+    }
     this.update({
       listeningMode: "custom",
       tracks: this.snapshot.tracks.map((item) =>
@@ -350,13 +592,39 @@ export class AlphaTabPlayerController {
     if (!api || !track) return;
 
     const current = this.snapshot.tracks.find((item) => item.index === index);
-    const solo = !current?.solo;
-    api.changeTrackSolo([track], solo);
+    if (!current) return;
+
+    if (this.soloRestore && current.solo) {
+      const previous = this.soloRestore;
+      this.soloRestore = null;
+      for (const item of previous.tracks) {
+        const scoreTrack = api.score?.tracks[item.index];
+        if (!scoreTrack) continue;
+        api.changeTrackMute([scoreTrack], item.muted);
+        api.changeTrackSolo([scoreTrack], item.solo);
+      }
+      this.update({
+        listeningMode: previous.mode,
+        tracks: this.snapshot.tracks.map((item) => {
+          const saved = previous.tracks.find((value) => value.index === item.index);
+          return saved ? { ...item, muted: saved.muted, solo: saved.solo } : item;
+        }),
+      });
+      return;
+    }
+
+    if (!this.soloRestore) {
+      this.soloRestore = {
+        tracks: this.snapshot.tracks.map(({ index: trackIndex, muted, solo }) => ({ index: trackIndex, muted, solo })),
+        mode: this.snapshot.listeningMode,
+      };
+    }
+    api.changeTrackSolo(api.score!.tracks, false);
+    api.changeTrackMute([track], false);
+    api.changeTrackSolo([track], true);
     this.update({
       listeningMode: "custom",
-      tracks: this.snapshot.tracks.map((item) =>
-        item.index === index ? { ...item, solo } : item,
-      ),
+      tracks: this.snapshot.tracks.map((item) => ({ ...item, solo: item.index === index, muted: item.index === index ? false : item.muted })),
     });
   }
 

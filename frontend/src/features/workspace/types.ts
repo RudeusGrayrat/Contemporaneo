@@ -8,6 +8,7 @@ export type PlaybackManifest = {
     roles: Array<"guest" | "user" | "member" | "creator" | "admin">;
     subscriptionTier: "none" | "free" | "plus" | "pro";
     creatorStatus: "none" | "pending" | "active" | "suspended";
+    experienceLevel?: "beginner" | "student" | "professional";
     permissions: string[];
   };
   work: {
@@ -17,9 +18,14 @@ export type PlaybackManifest = {
     composer: string;
     arranger: string | null;
     summary: string;
+    level?: string;
     tempo: number | null;
     musicalKey: string | null;
     timeSignature: string | null;
+    accessTier?: string;
+    priceCents?: number | null;
+    youtubeUrl?: string | null;
+    hasPurchased?: boolean;
   };
   availableEditions: Array<{
     id: string;
@@ -75,6 +81,16 @@ export type PlaybackManifest = {
     checksum: string;
     access: string;
   };
+  downloads?: Array<{
+    id: string;
+    code: string;
+    kind: string;
+    originalName: string;
+    mimeType: string;
+    sizeBytes: number;
+    access: string;
+    allowed: boolean;
+  }>;
   capabilities: {
     canPreview: boolean;
     canPlayFull: boolean;

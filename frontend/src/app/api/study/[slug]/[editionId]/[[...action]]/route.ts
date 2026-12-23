@@ -8,7 +8,11 @@ async function forward(request: Request, context: Context) {
   const token = (await cookies()).get(sessionCookieName)?.value;
   if (!token) return NextResponse.json({ error: "Sesion requerida." }, { status: 401 });
   const { slug, editionId, action = [] } = await context.params;
-  const valid = (request.method === "GET" && action.length === 0) || (request.method === "PUT" && action.join("/") === "progress") || (request.method === "POST" && action.join("/") === "annotations") || (request.method === "DELETE" && action.length === 2 && action[0] === "annotations");
+  const valid =
+    (request.method === "GET" && action.length === 0) ||
+    (request.method === "PUT" && action.join("/") === "progress") ||
+    (request.method === "POST" && (action.join("/") === "annotations" || action.join("/") === "loops")) ||
+    (request.method === "DELETE" && action.length === 2 && (action[0] === "annotations" || action[0] === "loops"));
   if (!valid) return NextResponse.json({ error: "Ruta no encontrada." }, { status: 404 });
   const path = [slug, editionId, ...action].map(encodeURIComponent).join("/");
   const body = request.method === "POST" || request.method === "PUT" ? JSON.stringify(await request.json()) : undefined;
