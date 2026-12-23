@@ -11,6 +11,7 @@ import { CatalogService } from "./catalog.service";
 import { ContentAssetsController } from "./content-assets.controller";
 import { CreatorCatalogController } from "./creator-catalog.controller";
 import { PublicCatalogController } from "./public-catalog.controller";
+import { CommunityCommentsController } from "./community-comments.controller";
 import { MusicFileValidatorService } from "./validation/music-file-validator.service";
 import { MusicXmlQualityGateService } from "./validation/musicxml-quality-gate.service";
 
@@ -38,6 +39,7 @@ import { MusicXmlQualityGateService } from "./validation/musicxml-quality-gate.s
     AdminCatalogController,
     PublicCatalogController,
     ContentAssetsController,
+    CommunityCommentsController,
   ],
   providers: [CatalogService, MusicFileValidatorService, MusicXmlQualityGateService],
   exports: [CatalogService],

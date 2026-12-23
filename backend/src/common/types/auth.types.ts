@@ -21,6 +21,8 @@ export enum CreatorStatus {
   Suspended = "suspended",
 }
 
+export type ExperienceLevel = "beginner" | "student" | "professional";
+
 export enum Permission {
   ContentPreview = "content:preview",
   ContentPlayFree = "content:play_free",
@@ -42,6 +44,8 @@ export enum Permission {
 }
 
 export type SafeUser = {
+  googleLinked?: boolean;
+  emailVerified?: boolean;
   id: string;
   email: string;
   username: string;
@@ -49,6 +53,7 @@ export type SafeUser = {
   roles: PlatformRole[];
   subscriptionTier: SubscriptionTier;
   creatorStatus: CreatorStatus;
+  experienceLevel: ExperienceLevel;
   permissions: Permission[];
   createdAt: string;
   updatedAt: string;
@@ -56,6 +61,7 @@ export type SafeUser = {
 
 export type StoredUser = SafeUser & {
   passwordHash: string;
+  sessionVersion: number;
 };
 
 export type AuthenticatedRequest = Request & {

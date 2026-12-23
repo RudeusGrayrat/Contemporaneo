@@ -13,8 +13,17 @@ model User {
   username         String             @unique
   displayName      String
   passwordHash     String
+  googleSubject    String?            @unique
+  emailVerifiedAt  DateTime?
+  sessionVersion   Int                @default(0)
+  resetHash        String?            @unique
+  resetExpiresAt   DateTime?
+  verificationHash String?            @unique
+  verificationExpiresAt DateTime?
+  checkouts        Checkout[]
   subscriptionTier String             @default("free")
   creatorStatus    String             @default("none")
+  experienceLevel  String             @default("beginner")
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   roles            UserRole[]
@@ -31,6 +40,11 @@ model User {
   annotations      Annotation[]
   scoreVersions    ScoreVersion[]     @relation("ScoreVersionCreator")
   auditLogs        AuditLog[]         @relation("AuditActor")
+  following        CreatorFollow[]    @relation("Follower")
+  followers        CreatorFollow[]    @relation("FollowedCreator")
+  workPurchases    WorkPurchase[]     @relation("WorkBuyer")
+  requestedOrders  CustomOrder[]      @relation("OrderRequester")
+  receivedOrders   CustomOrder[]      @relation("OrderCreator")
 
   @@index([subscriptionTier])
   @@index([creatorStatus])
@@ -140,6 +154,8 @@ model Work {
   timeSignature  String?
   visibility     String          @default("public")
   accessTier     String          @default("free")
+  priceCents     Int?
+  youtubeUrl     String?
   status         String          @default("draft")
   tablatureMock  Json            @default("[]")
   composerId     String?
@@ -159,6 +175,7 @@ model Work {
   favorites      Favorite[]
   downloads      DownloadEvent[]
   editions       Edition[]
+  purchases      WorkPurchase[]
 
   @@index([ownerId])
   @@index([accessTier])
@@ -496,4 +513,86 @@ model Notification {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+}
+
+model CreatorFollow {
+  id         String   @id @default(cuid())
+  followerId String
+  creatorId  String
+  createdAt  DateTime @default(now())
+  follower   User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  creator    User     @relation("FollowedCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, creatorId])
+  @@index([creatorId])
+}
+
+model WorkPurchase {
+  id                String   @id @default(cuid())
+  buyerId           String
+  workId            String
+  amountCents       Int
+  creatorShareCents Int
+  platformFeeCents  Int
+  currency          String   @default("USD")
+  provider          String   @default("sandbox")
+  status            String   @default("paid")
+  createdAt         DateTime @default(now())
+  buyer             User     @relation("WorkBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  work              Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@unique([buyerId, workId])
+  @@index([workId])
+  @@index([createdAt])
+}
+
+model CustomOrder {
+  id                String   @id @default(cuid())
+  requesterId       String
+  creatorId         String
+  songTitle         String
+  instrument        String
+  targetLevel       String   @default("beginner")
+  notes             String
+  budgetCents       Int
+  creatorShareCents Int
+  platformFeeCents  Int
+  status            String   @default("pending")
+  deliveredWorkSlug String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  requester         User     @relation("OrderRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  creator           User     @relation("OrderCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@index([creatorId, status])
+  @@index([requesterId])
+}
+
+model Checkout {
+  id String @id @default(cuid())
+  buyerId String
+  buyer User @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  kind String
+  item String
+  title String
+  amountCents Int
+  currency String
+  provider String
+  reference String? @unique
+  capture String? @unique
+  status String @default("pending")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([buyerId, createdAt])
+}
+
+model Concert {
+  id String @id @default(cuid())
+  title String
+  presenter String
+  startsAt DateTime
+  link String?
+  published Boolean @default(false)
+  updatedAt DateTime @updatedAt
+  @@index([published, startsAt])
 }

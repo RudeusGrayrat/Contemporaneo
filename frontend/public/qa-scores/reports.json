@@ -1,0 +1,262 @@
+{
+  "clair-de-lune": {
+    "status": "blocked",
+    "metrics": {
+      "parts": 1,
+      "measures": 72,
+      "notes": 1720,
+      "tempoEvents": 55,
+      "dynamicEvents": 26
+    },
+    "summary": {
+      "errors": 13,
+      "warnings": 1,
+      "infos": 1,
+      "truncatedIssues": 0
+    },
+    "issues": [
+      {
+        "code": "rhythm.measure-overfull",
+        "severity": "error",
+        "message": "El compas contiene mas duracion que la indicada por su metrica.",
+        "partId": "P1",
+        "partName": "Piano",
+        "measure": 26,
+        "details": {
+          "actual": 2161,
+          "expected": 2160
+        }
+      },
+      {
+        "code": "pitch.large-leap",
+        "severity": "warning",
+        "message": "Se detectaron saltos mayores de dos octavas dentro de una misma voz.",
+        "partId": "P1",
+        "partName": "Piano",
+        "measure": 25,
+        "details": {
+          "count": 9,
+          "largest": 43
+        }
+      },
+      {
+        "code": "tempo.conflict",
+        "severity": "error",
+        "message": "Hay tempos incompatibles en el mismo compas.",
+        "measure": 15,
+        "details": {
+          "values": 2,
+          "events": 3
+        }
+      },
+      {
+        "code": "tempo.conflict",
+        "severity": "error",
+        "message": "Hay tempos incompatibles en el mismo compas.",
+        "measure": 16,
+        "details": {
+          "values": 3,
+          "events": 3
+        }
+      },
+      {
+        "code": "tempo.conflict",
+        "severity": "error",
+        "message": "Hay tempos incompatibles en el mismo compas.",
+        "measure": 17,
+        "details": {
+          "values": 2,
+          "events": 3
+        }
+      },
+      {
+        "code": "tempo.conflict",
+        "severity": "error",
+        "message": "Hay tempos incompatibles en el mismo compas.",
+        "measure": 18,
+        "details": {
+          "values": 3,
+          "events": 3
+        }
+      },
+      {
+        "code": "tempo.conflict",
+        "severity": "error",
+        "message": "Hay tempos incompatibles en el mismo compas.",
+        "measure": 25,
+        "details": {
+          "values": 2,
+          "events": 2
+        }
+      },
+      {
+        "code": "tempo.conflict",
+        "severity": "error",
+        "message": "Hay tempos incompatibles en el mismo compas.",
+        "measure": 26,
+        "details": {
+          "values": 6,
+          "events": 6
+        }
+      }
+    ]
+  },
+  "gymnopedie": {
+    "status": "blocked",
+    "metrics": {
+      "parts": 1,
+      "measures": 47,
+      "notes": 289,
+      "tempoEvents": 6,
+      "dynamicEvents": 14
+    },
+    "summary": {
+      "errors": 1,
+      "warnings": 0,
+      "infos": 0,
+      "truncatedIssues": 0
+    },
+    "issues": [
+      {
+        "code": "tempo.conflict",
+        "severity": "error",
+        "message": "Hay tempos incompatibles en el mismo compas.",
+        "measure": 1,
+        "details": {
+          "values": 5,
+          "events": 6
+        }
+      }
+    ]
+  },
+  "minuet": {
+    "status": "valid",
+    "metrics": {
+      "parts": 1,
+      "measures": 32,
+      "notes": 204,
+      "tempoEvents": 1,
+      "dynamicEvents": 6
+    },
+    "summary": {
+      "errors": 0,
+      "warnings": 0,
+      "infos": 0,
+      "truncatedIssues": 0
+    },
+    "issues": []
+  },
+  "moonlight": {
+    "status": "valid",
+    "metrics": {
+      "parts": 1,
+      "measures": 69,
+      "notes": 1183,
+      "tempoEvents": 1,
+      "dynamicEvents": 54
+    },
+    "summary": {
+      "errors": 0,
+      "warnings": 0,
+      "infos": 0,
+      "truncatedIssues": 0
+    },
+    "issues": []
+  },
+  "symphony-5": {
+    "status": "blocked",
+    "metrics": {
+      "parts": 1,
+      "measures": 504,
+      "notes": 4482,
+      "tempoEvents": 23,
+      "dynamicEvents": 328
+    },
+    "summary": {
+      "errors": 6,
+      "warnings": 1,
+      "infos": 1,
+      "truncatedIssues": 0
+    },
+    "issues": [
+      {
+        "code": "dynamics.invalid",
+        "severity": "error",
+        "message": "La dinamica de reproduccion debe estar entre 0 y 127.",
+        "partId": "P1",
+        "partName": "Piano",
+        "measure": 94,
+        "details": {
+          "dynamics": 140
+        }
+      },
+      {
+        "code": "dynamics.invalid",
+        "severity": "error",
+        "message": "La dinamica de reproduccion debe estar entre 0 y 127.",
+        "partId": "P1",
+        "partName": "Piano",
+        "measure": 250,
+        "details": {
+          "dynamics": 140
+        }
+      },
+      {
+        "code": "rhythm.measure-overfull",
+        "severity": "error",
+        "message": "El compas contiene mas duracion que la indicada por su metrica.",
+        "partId": "P1",
+        "partName": "Piano",
+        "measure": 269,
+        "details": {
+          "actual": 40,
+          "expected": 8
+        }
+      },
+      {
+        "code": "dynamics.invalid",
+        "severity": "error",
+        "message": "La dinamica de reproduccion debe estar entre 0 y 127.",
+        "partId": "P1",
+        "partName": "Piano",
+        "measure": 481,
+        "details": {
+          "dynamics": 140
+        }
+      },
+      {
+        "code": "dynamics.invalid",
+        "severity": "error",
+        "message": "La dinamica de reproduccion debe estar entre 0 y 127.",
+        "partId": "P1",
+        "partName": "Piano",
+        "measure": 503,
+        "details": {
+          "dynamics": 140
+        }
+      },
+      {
+        "code": "pitch.large-leap",
+        "severity": "warning",
+        "message": "Se detectaron saltos mayores de dos octavas dentro de una misma voz.",
+        "partId": "P1",
+        "partName": "Piano",
+        "measure": 198,
+        "details": {
+          "count": 35,
+          "largest": 39
+        }
+      },
+      {
+        "code": "tempo.conflict",
+        "severity": "error",
+        "message": "Hay tempos incompatibles en el mismo compas.",
+        "measure": 269,
+        "details": {
+          "values": 3,
+          "events": 3
+        }
+      }
+    ]
+  }
+}

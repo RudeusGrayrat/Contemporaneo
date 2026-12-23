@@ -53,25 +53,45 @@ export class PlaybackService {
 
     const availableEditions = work.editions.filter((item) => {
       const isEditionVisible = canManage ? item.status !== "blocked" : isPublic && item.status === "published";
-      const hasPlayableVersion = item.versions.some((version) => (canManage ? version.validationStatus === "valid" && version.status !== "archived" : version.status === "published"));
+      const hasPlayableVersion = item.versions.some((version) =>
+        canManage ? ["valid", "warning"].includes(version.validationStatus) && version.status !== "archived" : version.status === "published",
+      );
       return isEditionVisible && hasPlayableVersion;
     });
     const edition = editionId ? availableEditions.find((item) => item.id === editionId || item.slug === editionId) : availableEditions[0];
     if (editionId && !edition) {
       throw new NotFoundException("La edicion solicitada no esta disponible.");
     }
-    const scoreVersion = edition?.versions.find((item) => (canManage ? item.validationStatus === "valid" && item.status !== "archived" : item.status === "published"));
+    const scoreVersion = edition?.versions.find((item) =>
+      canManage ? ["valid", "warning"].includes(item.validationStatus) && item.status !== "archived" : item.status === "published",
+    );
     if (!edition || !scoreVersion) {
       throw new NotFoundException("La obra no tiene una edicion reproducible disponible.");
     }
 
-    const canPlayFull = canManage || (edition.accessTier === "free" ? viewer.permissions.includes(Permission.ContentPlayFree) : viewer.permissions.includes(Permission.ContentPlayPremium));
+    const hasPurchased = user
+      ? Boolean(
+          await this.prisma.workPurchase.findUnique({
+            where: { buyerId_workId: { buyerId: user.id, workId: work.id }, status: "paid", provider: { notIn: ["sandbox","simulator","paypal-sandbox"] } },
+            select: { id: true },
+          }),
+        )
+      : false;
+
+    const singleSaleOnly = edition.accessTier === "single_sale" || work.accessTier === "single_sale";
+    const canPlayFull =
+      canManage ||
+      hasPurchased ||
+      (!singleSaleOnly &&
+        (edition.accessTier === "free"
+          ? viewer.permissions.includes(Permission.ContentPlayFree)
+          : viewer.permissions.includes(Permission.ContentPlayPremium)));
 
     const previewAsset = scoreVersion.assets.find((asset) => asset.code === "score-preview");
     const fullAsset = scoreVersion.assets.find((asset) => asset.code === "score-full");
     const selectedAsset = canPlayFull ? (fullAsset ?? previewAsset) : previewAsset;
 
-    if (!selectedAsset || (!canManage && !this.hasPermission(selectedAsset.requiredPermission, viewer.permissions))) {
+    if (!selectedAsset || (!canManage && !canPlayFull && !this.hasPermission(selectedAsset.requiredPermission, viewer.permissions))) {
       throw new ForbiddenException("No tienes acceso a una version reproducible de esta obra.");
     }
 
@@ -88,9 +108,14 @@ export class PlaybackService {
         composer: work.composer,
         arranger: work.arranger,
         summary: work.summary,
+        level: work.level,
         tempo: work.tempo,
         musicalKey: work.musicalKey,
         timeSignature: work.timeSignature,
+        accessTier: work.accessTier,
+        priceCents: work.priceCents,
+        youtubeUrl: work.youtubeUrl,
+        hasPurchased,
         status: work.status,
       },
       availableEditions: availableEditions.map((item) => ({
@@ -149,6 +174,24 @@ export class PlaybackService {
         checksum: selectedAsset.checksum,
         access: selectedAsset.access,
       },
+      downloads: scoreVersion.assets
+        .filter((asset) => asset.downloadable && asset.storageProvider === "local")
+        .map((asset) => {
+          const allowed =
+            canManage ||
+            hasPurchased ||
+            (!singleSaleOnly && this.hasPermission(asset.requiredPermission, viewer.permissions));
+          return {
+            id: asset.id,
+            code: asset.code,
+            kind: asset.kind,
+            originalName: asset.originalName,
+            mimeType: asset.mimeType,
+            sizeBytes: asset.sizeBytes,
+            access: asset.access,
+            allowed,
+          };
+        }),
       capabilities: {
         canPreview: viewer.permissions.includes(Permission.ContentPreview),
         canPlayFull,
@@ -164,7 +207,11 @@ export class PlaybackService {
             type: "preview",
             startMeasure: previewPolicy?.previewStartMeasure ?? 1,
             endMeasure: previewPolicy?.previewEndMeasure ?? 2,
-            reason: "Inicia una membresia para reproducir la edicion completa.",
+            reason: work.priceCents
+              ? singleSaleOnly
+                ? `Esta obra es de venta exclusiva ($${(work.priceCents / 100).toFixed(2)} USD). Cómprala una vez para desbloquearla siempre.`
+                : `Desbloquea la obra completa comprándola suelta ($${(work.priceCents / 100).toFixed(2)} USD) o con Membresía Plus / Pro.`
+              : "Activa una membresía Plus o Pro para reproducir la edición completa.",
           },
     };
   }
@@ -181,12 +228,24 @@ export class PlaybackService {
     const ownsWork = user?.id === asset.edition.work.ownerId;
     const isAdmin = viewer.roles.includes(PlatformRole.Admin);
     const canManage = ownsWork || isAdmin;
+    const hasPurchased = user
+      ? Boolean(
+          await this.prisma.workPurchase.findUnique({
+            where: { buyerId_workId: { buyerId: user.id, workId: asset.edition.work.id }, status: "paid", provider: { notIn: ["sandbox","simulator","paypal-sandbox"] } },
+            select: { id: true },
+          }),
+        )
+      : false;
+    const singleSaleOnly = asset.edition.accessTier === "single_sale" || asset.edition.work.accessTier === "single_sale";
     const isPublished = asset.edition.work.status === "published" && asset.edition.status === "published" && asset.scoreVersion?.status === "published";
 
     if (!isPublished && !canManage) {
       throw new NotFoundException("Asset musical no encontrado.");
     }
-    if (!canManage && !this.hasPermission(asset.requiredPermission, viewer.permissions)) {
+    const allowedByPermission = asset.isPreview
+      ? this.hasPermission(asset.requiredPermission, viewer.permissions)
+      : hasPurchased || (!singleSaleOnly && this.hasPermission(asset.requiredPermission, viewer.permissions));
+    if (!canManage && !allowedByPermission) {
       throw new ForbiddenException("No tienes permiso para acceder a este asset.");
     }
 
@@ -221,7 +280,7 @@ export class PlaybackService {
 
     try {
       const payload = this.jwtService.verify(token);
-      const user = await this.usersRepository.findById(payload.sub);
+      const user = await this.usersRepository.findSessionUser(payload.sub, payload.version);
       return user ? this.usersRepository.toSafeUser(user) : null;
     } catch {
       return null;
@@ -239,6 +298,7 @@ export class PlaybackService {
       roles,
       subscriptionTier: user?.subscriptionTier ?? "none",
       creatorStatus: user?.creatorStatus ?? "none",
+      experienceLevel: user?.experienceLevel ?? "beginner",
       permissions,
     };
   }

@@ -5,6 +5,11 @@ import { PrismaService } from "../../database/prisma.service";
 export class MembershipsController {
   constructor(private readonly prisma: PrismaService) {}
 
+  @Get("events")
+  events() {
+    return this.prisma.concert.findMany({where:{published:true,startsAt:{gte:new Date(Date.now()-4*3600000)}},orderBy:{startsAt:"asc"},take:50});
+  }
+
   @Get("plans")
   async plans() {
     const plans = await this.prisma.membershipPlan.findMany({

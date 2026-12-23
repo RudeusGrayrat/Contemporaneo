@@ -1,4 +1,4 @@
-import TablatureViewer from "@/features/content/components/TablatureViewer";
+import WorkEditorialPage from "@/features/catalog/components/WorkEditorialPage";
 
 export default async function WorkPage({
   params,
@@ -7,9 +7,9 @@ export default async function WorkPage({
 }) {
   const { slug } = await params;
   return (
-    <main className="min-h-screen bg-[#fff9f4] px-6 pb-16 pt-32 text-[#201816]">
+    <main className="min-h-screen bg-[#fff9f4] px-6 pb-20 pt-28 text-[#201816] lg:px-10">
       <div className="mx-auto max-w-7xl">
-        <TablatureViewer slug={slug} />
+        <WorkEditorialPage slug={slug} />
       </div>
     </main>
   );

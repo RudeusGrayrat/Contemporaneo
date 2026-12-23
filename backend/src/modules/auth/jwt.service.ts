@@ -9,6 +9,7 @@ export type JwtPayload = {
   roles: string[];
   exp?: number;
   iat?: number;
+  version?: number;
 };
 
 @Injectable()

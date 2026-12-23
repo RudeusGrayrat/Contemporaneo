@@ -69,8 +69,21 @@ export class CreateWorkDto {
   timeSignature?: string;
 
   @Transform(trim)
-  @IsIn(["free", "premium", "mixed"])
+  @IsIn(["free", "premium", "mixed", "single_sale"])
   accessTier!: string;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(50000)
+  priceCents?: number;
+
+  @Transform(trim)
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  youtubeUrl?: string;
 
   @Transform(trim)
   @IsOptional()

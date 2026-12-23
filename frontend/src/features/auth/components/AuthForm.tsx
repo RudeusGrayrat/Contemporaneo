@@ -11,11 +11,14 @@ import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useState } from "react";
+import {returnPath} from "@/lib/returnPath";
+import { FormEvent, useEffect, useState } from "react";
+import BrandLogo from "@/app/_components/Brand/BrandLogo";
 
 type AuthMode = "login" | "register";
 
 type AuthUser = {
+  isOwner?: boolean;
   id: string;
   displayName: string;
   email: string;
@@ -26,6 +29,7 @@ type AuthUser = {
 type AuthResponse = {
   user?: AuthUser;
   error?: string;
+  message?: string;
 };
 
 const fieldClass =
@@ -35,6 +39,11 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState("");
+  const [options,setOptions]=useState({google:false,mail:false});
+  useEffect(()=>{fetch("/api/auth/access/options").then(r=>r.json()).then(setOptions).catch(()=>{})},[]);
+  const google = searchParams.get("google");
+  const googleNote = google==="conflict"?"Ya existe una cuenta con ese correo. Entra con tu contraseña y vincula Google en Mi cuenta.":google==="cancelled"?"Acceso con Google cancelado.":google?"No pudimos confirmar tu acceso. Vuelve a intentarlo.":"";
+  const suffix=searchParams.get("next")?"?next="+encodeURIComponent(returnPath(searchParams.get("next"))):"";
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -52,6 +61,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
         username: String(formData.get("username") || ""),
         email: String(formData.get("email") || ""),
         password: String(formData.get("password") || ""),
+        experienceLevel: String(formData.get("experienceLevel") || "beginner"),
       }
       : {
         email: String(formData.get("email") || ""),
@@ -62,20 +72,20 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
       const response = await fetch(`/api/auth/${isRegister ? "register" : "login"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(isRegister ? payload : {...payload,remember:formData.has("remember")}),
       });
       const data = (await response.json()) as AuthResponse;
       if (!response.ok || !data.user) {
-        setError(data.error || "No se pudo completar la accion.");
+        setError(data.message || data.error || "No se pudo completar la acción.");
         return;
       }
 
       const requestedNext = searchParams.get("next");
-      const destination = requestedNext || (data.user.roles.includes("admin") ? "/admin" : "/mi-cuenta");
+      const destination = requestedNext ? returnPath(requestedNext) : (data.user.isOwner ? "/superadmin" : data.user.roles.includes("admin") ? "/admin" : "/mi-cuenta");
       router.push(destination);
       router.refresh();
     } catch {
-      setError("No se pudo conectar con el servidor. Revisa que el backend este encendido.");
+      setError("No se pudo conectar. Inténtalo de nuevo en unos momentos.");
       console.error("Error connecting to backend server.");
     } finally {
       setIsSubmitting(false);
@@ -83,31 +93,23 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
   }
 
   return (
-    <section className="grid max-h-screen bg-[#fbf6f1] lg:grid-cols-[48%_52%]">
-      <div className="flex max-h-screen flex-col px-6 py-7 sm:px-12 lg:px-[clamp(3rem,7vw,7.5rem)] lg:py-10">
-        <Link href="/" className="inline-flex w-fit items-center gap-4" aria-label="Volver al inicio">
-          <span className="grid h-14 w-14 place-items-center rounded-full border border-[#a75534]/25 font-serif text-5xl leading-none text-[#9b4829]">
-            C
-          </span>
-          <span>
-            <strong className="block font-serif text-2xl leading-none sm:text-3xl">Contemporaneo</strong>
-            <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9b4829] sm:text-xs">
-              Musica clasica. Experiencia contemporanea.
-            </span>
-          </span>
+    <section className="grid grid-cols-1 min-h-screen bg-[#fbf6f1] lg:grid-cols-[48%_52%]">
+      <div className="flex min-h-screen flex-col px-6 py-7 sm:px-12 lg:px-[clamp(3rem,7vw,7.5rem)] lg:py-10">
+        <Link href="/" className="inline-flex w-fit items-center" aria-label="Contemporáneo, volver al inicio">
+          <BrandLogo showTagline />
         </Link>
 
         <div className="mx-auto flex w-full max-w-[500px] flex-1 flex-col justify-center ">
           <p className="text-sm font-bold uppercase tracking-[0.28em] text-[#914022]">
             {isRegister ? "Comienza tu recorrido" : "Bienvenido de nuevo"}
           </p>
-          <h1 className="mt-5 font-serif text-5xl font-bold leading-none sm:text-6xl">
-            {isRegister ? "Crea tu cuenta" : "Inicia sesion"}
+          <h1 className="mt-5 font-serif text-4xl font-bold leading-tight sm:text-6xl">
+            {isRegister ? "Crea tu cuenta" : "Inicia sesión"}
           </h1>
           <p className="mt-5 max-w-md text-base leading-7 text-[#5f514c]">
             {isRegister
               ? "Crea tu perfil para guardar obras, comentar y construir tu propia biblioteca musical."
-              : "Accede a tu cuenta para continuar disfrutando de la mejor musica clasica."}
+              : "Accede a tu cuenta para continuar disfrutando de la música clásica."}
           </p>
 
           <div className="my-8 flex max-w-[235px] items-center text-[#a75534]">
@@ -117,10 +119,10 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
           </div>
 
           <div className="mb-7 grid grid-cols-2 rounded-lg border border-[#eadbd0] bg-[#f4ebe4] p-1">
-            <Link href="/login" className={`rounded-md px-4 py-2.5 text-center text-sm font-semibold transition ${!isRegister ? "bg-white text-[#8d3f21] shadow-sm" : "text-[#6f625b]"}`}>
-              Iniciar sesion
+            <Link href={"/login"+suffix} className={`rounded-md px-4 py-2.5 text-center text-sm font-semibold transition ${!isRegister ? "bg-white text-[#8d3f21] shadow-sm" : "text-[#6f625b]"}`}>
+              Iniciar sesión
             </Link>
-            <Link href="/registro" className={`rounded-md px-4 py-2.5 text-center text-sm font-semibold transition ${isRegister ? "bg-white text-[#8d3f21] shadow-sm" : "text-[#6f625b]"}`}>
+            <Link href={"/registro"+suffix} className={`rounded-md px-4 py-2.5 text-center text-sm font-semibold transition ${isRegister ? "bg-white text-[#8d3f21] shadow-sm" : "text-[#6f625b]"}`}>
               Registro
             </Link>
           </div>
@@ -142,6 +144,18 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
                     <input className={fieldClass} name="username" placeholder="usuario" autoComplete="username" required />
                   </span>
                 </label>
+                <label className="block text-sm font-semibold sm:col-span-2">
+                  ¿Cómo te describes con la música?
+                  <select
+                    name="experienceLevel"
+                    defaultValue="beginner"
+                    className="mt-2 h-14 w-full rounded-lg border border-[#dfcabb] bg-white/55 px-4 text-[15px] text-[#271d19] outline-none transition focus:border-[#9b4829] focus:bg-white focus:ring-2 focus:ring-[#9b4829]/10"
+                  >
+                    <option value="beginner">Aficionado</option>
+                    <option value="student">Estudiante</option>
+                    <option value="professional">Intérprete o docente</option>
+                  </select>
+                </label>
               </div>
             ) : null}
 
@@ -157,7 +171,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
               Contrasena
               <span className="relative mt-2 block">
                 <LockOutlinedIcon className="absolute left-4 top-1/2 z-10 -translate-y-1/2 text-[#9b4829]" fontSize="small" />
-                <input className={fieldClass} name="password" placeholder="Minimo 8 caracteres" type={showPassword ? "text" : "password"} minLength={8} autoComplete={isRegister ? "new-password" : "current-password"} required />
+                <input className={fieldClass} name="password" placeholder="Mínimo 8 caracteres" type={showPassword ? "text" : "password"} minLength={8} autoComplete={isRegister ? "new-password" : "current-password"} required />
                 <button type="button" onClick={() => setShowPassword((visible) => !visible)} className="absolute right-4 top-1/2 -translate-y-1/2 text-[#675b55]" aria-label={showPassword ? "Ocultar contrasena" : "Mostrar contrasena"}>
                   {showPassword ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}
                 </button>
@@ -166,33 +180,22 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
 
             <div className="flex items-center justify-between gap-4 text-sm text-[#62554e]">
               <label className="flex items-center gap-3">
-                <input type="checkbox" className="h-5 w-5 rounded border-[#c99a82] accent-[#8d3f21]" />
-                {isRegister ? "Acepto los terminos" : "Recordarme"}
+                <input name="remember" type="checkbox" required={isRegister} className="h-5 w-5 rounded border-[#c99a82] accent-[#8d3f21]" />
+                {isRegister ? "Acepto los términos editoriales" : "Mantener sesión en este navegador"}
               </label>
-              {!isRegister ? <button type="button" className="font-medium text-[#8d3f21] underline underline-offset-4">Olvidaste tu contrasena?</button> : null}
+              {!isRegister && options.mail && <Link href="/acceso" className="font-medium text-[#8d3f21] underline underline-offset-4">¿Olvidaste tu contraseña?</Link>}
             </div>
 
+            {searchParams.get("password")==="changed" && <p role="status" className="rounded-lg bg-[#edf5f1] p-3 text-sm text-[#315f56]">Contraseña actualizada. Vuelve a iniciar sesión.</p>}
+            {googleNote && <p className="rounded-xl bg-[#f3e4d8] p-4 text-sm" role="status">{googleNote}</p>}
             {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
 
             <button className="h-14 w-full rounded-lg bg-[#8d3f21] px-5 text-base font-bold text-white shadow-lg shadow-[#8d3f21]/15 transition hover:bg-[#733217] disabled:cursor-not-allowed disabled:opacity-60" disabled={isSubmitting}>
-              {isSubmitting ? "Procesando..." : isRegister ? "Crear cuenta" : "Iniciar sesion"}
+              {isSubmitting ? "Procesando..." : isRegister ? "Crear cuenta" : "Iniciar sesión"}
             </button>
           </form>
 
-          <div className="my-7 flex items-center gap-4 text-sm text-[#756861]">
-            <span className="h-px flex-1 bg-[#e3d5ca]" />
-            o continua con
-            <span className="h-px flex-1 bg-[#e3d5ca]" />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <button type="button" className="h-13 rounded-lg border border-[#e1d2c7] bg-white/55 py-3.5 font-semibold transition hover:bg-white">
-              <span className="mr-2 font-bold text-[#4285f4]">G</span> Google
-            </button>
-            <button type="button" className="h-13 rounded-lg border border-[#e1d2c7] bg-white/55 py-3.5 font-semibold transition hover:bg-white">
-              <span className="mr-2 text-lg">&#63743;</span> Apple
-            </button>
-          </div>
+          {options.google && <a href={"/api/auth/google/start"+suffix} className="mt-5 block rounded-xl border border-[#d9c6b7] bg-white py-4 text-center font-semibold hover:border-[#8d3f21]">Continuar con Google</a>}
 
           <p className="mt-8 flex items-center justify-center gap-2 text-xs text-[#746861]">
             <ShieldOutlinedIcon fontSize="small" /> Acceso seguro y cifrado

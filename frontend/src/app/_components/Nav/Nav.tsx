@@ -5,15 +5,20 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
 import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
+import HelpOutlineOutlinedIcon from "@mui/icons-material/HelpOutlineOutlined";
 import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
 import LibraryMusicOutlinedIcon from "@mui/icons-material/LibraryMusicOutlined";
-import NotificationsNoneOutlinedIcon from "@mui/icons-material/NotificationsNoneOutlined";
-import PersonAddAltOutlinedIcon from "@mui/icons-material/PersonAddAltOutlined";
+import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
+import NotificationsNoneRoundedIcon from "@mui/icons-material/NotificationsNoneRounded";
 import PersonOutlineOutlinedIcon from "@mui/icons-material/PersonOutlineOutlined";
+import PublicRoundedIcon from "@mui/icons-material/PublicRounded";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { authNavigation, publicNavigation } from "@/config/navigation";
+import SideNavigation from "./SideNavigation";
+import BrandLogo from "../Brand/BrandLogo";
 
 type SessionUser = {
+  isOwner?:boolean;
   id: string;
   displayName: string;
   email: string;
@@ -21,24 +26,47 @@ type SessionUser = {
   roles: string[];
 };
 
-function isActiveRoute(pathname: string, href: string) {
-  if (href === "/") {
-    return pathname === "/" || pathname === "/public";
-  }
+type UserNotification = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+};
 
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
+type Panel = "side-navigation" | "alerts-panel" | "account-menu";
+
 export default function Nav() {
   const pathname = usePathname();
   const router = useRouter();
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const navRef = useRef<HTMLElement>(null);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [isLoadingSession, setIsLoadingSession] = useState(true);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const isMenuOpen = panel === "account-menu";
+  const isNotifOpen = panel === "alerts-panel";
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
 
-  const isAuthPage = pathname === "/login" || pathname === "/registro";
+  const isAuthPage = pathname === "/login" || pathname === "/registro" || pathname === "/acceso";
   const isAdmin = user?.roles.includes("admin") ?? false;
   const isCreator = user?.roles.includes("creator") ?? false;
+  const isMember = user?.roles.includes("member") ?? false;
+
+  function togglePanel(next: Panel) {
+    setPanel((current) => current === next ? null : next);
+  }
+
+  function closePanel() {
+    setPanel(null);
+  }
+
+  const links = publicNavigation.map(({ href, label }) => ({
+    href,
+    label: label === "Pricing" ? "Planes" : label,
+    active: href === "/" ? pathname === "/" || pathname === "/public" : pathname === href || pathname.startsWith(`${href}/`),
+  }));
 
   useEffect(() => {
     let isMounted = true;
@@ -52,7 +80,23 @@ export default function Nav() {
         }
 
         const data = await response.json();
-        if (isMounted) setUser(data.user ?? null);
+        if (isMounted) {
+          setUser(data.user ?? null);
+          if (data.user) {
+            fetch("/api/notifications", { cache: "no-store" })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((payload) => {
+                if (isMounted && payload) {
+                  setNotifications(payload.notifications ?? []);
+                  setUnreadCount(payload.unreadCount ?? 0);
+                }
+              })
+              .catch(() => {});
+          } else {
+            setNotifications([]);
+            setUnreadCount(0);
+          }
+        }
       } catch {
         if (isMounted) setUser(null);
       } finally {
@@ -67,165 +111,265 @@ export default function Nav() {
   }, [pathname]);
 
   useEffect(() => {
-    function closeOnOutsideClick(event: MouseEvent) {
-      if (!menuRef.current?.contains(event.target as Node)) {
-        setIsMenuOpen(false);
+    if (!panel) return;
+    const trigger = navRef.current?.querySelector<HTMLButtonElement>(`[aria-controls="${panel}"]`);
+
+    function closeOutside(event: Event) {
+      if (!trigger?.parentElement?.contains(event.target as Node)) closePanel();
+    }
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        closePanel();
+        trigger?.focus();
       }
     }
 
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
-  }, []);
+    function switchToDesktop() {
+      if (trigger && !trigger.getClientRects().length) {
+        closePanel();
+        const nav = navRef.current;
+        const active = nav?.querySelector<HTMLAnchorElement>(".ct-nav-link[aria-current]");
+        (active ?? nav?.querySelector<HTMLAnchorElement>(".ct-nav-link"))?.focus();
+      }
+    }
+
+    const observer = new ResizeObserver(switchToDesktop);
+    if (panel === "side-navigation" && trigger) observer.observe(trigger);
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [panel]);
+
+  async function markAllNotificationsRead() {
+    await fetch("/api/notifications", { method: "PATCH" }).catch(() => {});
+    setUnreadCount(0);
+    setNotifications((current) =>
+      current.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() })),
+    );
+  }
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
-    setIsMenuOpen(false);
+    closePanel();
     router.push("/");
     router.refresh();
   }
 
-  if (isAuthPage) return null;
+  if (isAuthPage || pathname.startsWith("/workspace/")) return null;
 
   return (
-    <header className="absolute left-0 right-0 top-0 z-20">
-      <nav className="mx-auto flex h-24 max-w-7xl items-center justify-between px-6 lg:px-10">
-        <Link href="/" className="flex items-center gap-3" aria-label="Ir al inicio">
-          <span className="grid h-12 w-12 place-items-center rounded-full border border-[#a75b38]/20 bg-white/50 text-5xl font-serif leading-none text-[#8d3f21] shadow-sm">
-            C
-          </span>
-          <span className="font-serif text-2xl font-semibold tracking-tight text-[#201816]">
-            Contemporaneo
-          </span>
+    <header className="ct-header absolute inset-x-0 top-0 z-30 border-b border-[#e4d7cc]/80 bg-[#fff9f4]">
+      <nav ref={navRef} aria-label="Principal" className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-[12px] px-[16px] sm:px-[24px] lg:h-[80px] lg:px-[40px]">
+        <Link href="/" className="flex min-h-[44px] min-w-0 items-center" aria-label="Contemporáneo, ir al inicio">
+          <BrandLogo />
         </Link>
 
-        <div className="hidden items-center gap-9 rounded-full px-6 py-3 text-sm font-semibold text-[#201816] backdrop-blur md:flex">
-          {publicNavigation.map((item) => {
-            const isActive = isActiveRoute(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`relative transition hover:text-[#8d3f21] ${
-                  isActive
-                    ? "after:absolute after:-bottom-3 after:left-0 after:h-px after:w-full after:bg-[#8d3f21]"
-                    : ""
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+        <div className="ct-nav-links hidden items-center gap-8 py-3 text-sm font-semibold text-[#201816] lg:flex">
+          {links.map(({ href, label, active }) => (
+            <Link key={href} href={href} aria-current={active ? "page" : undefined} className="ct-nav-link">
+              {label}
+            </Link>
+          ))}
         </div>
 
-        <div className="flex items-center gap-3">
-          {isLoadingSession ? (
-            <div className="h-12 w-36 animate-pulse rounded-xl bg-white/60" aria-label="Cargando sesion" />
-          ) : user ? (
-            <>
+        <div className="relative flex shrink-0 items-center gap-[6px] sm:gap-[12px]">
+          <SideNavigation links={links} open={panel === "side-navigation"} onToggle={() => togglePanel("side-navigation")} />
+          {!isLoadingSession && user ? (
+            <div>
               <button
-                className="relative grid h-12 w-12 place-items-center rounded-xl border border-[#ead8ca] bg-white/70 text-[#8d3f21] shadow-sm transition hover:border-[#c89278] hover:bg-white"
-                aria-label="Notificaciones"
                 type="button"
+                aria-label={unreadCount ? `Notificaciones, ${unreadCount} sin leer` : "Notificaciones"}
+                aria-expanded={isNotifOpen}
+                aria-controls="alerts-panel"
+                title="Notificaciones"
+                onClick={() => togglePanel("alerts-panel")}
+                className="relative grid size-[44px] place-items-center rounded-full border border-[#d8b8a5] bg-[#fff9f4]/90 text-[#8d3f21] shadow-sm transition hover:border-[#a75b38] hover:bg-[#f7ece4]"
               >
-                <NotificationsNoneOutlinedIcon fontSize="small" />
-                <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-[#8d3f21]" />
+                <NotificationsNoneRoundedIcon fontSize="small" />
+                {unreadCount > 0 ? (
+                  <span className="absolute -right-0.5 -top-0.5 grid h-[20px] min-w-[20px] place-items-center rounded-full bg-[#8d3f21] px-[4px] text-[10px] font-bold text-white">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                ) : null}
               </button>
 
-              <div className="relative" ref={menuRef}>
-                <button
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#ead8ca] bg-white/80 px-4 py-3 text-sm font-semibold text-[#201816] shadow-sm transition hover:border-[#c89278] hover:bg-white"
-                  type="button"
-                  aria-haspopup="menu"
-                  aria-expanded={isMenuOpen}
-                  onClick={() => setIsMenuOpen((current) => !current)}
-                >
-                  <AccountCircleOutlinedIcon className="text-[#8d3f21]" fontSize="small" />
-                  <span className="hidden max-w-32 truncate sm:inline">{user.displayName}</span>
-                </button>
-
-                {isMenuOpen ? (
-                  <div className="absolute right-0 mt-3 w-72 overflow-hidden rounded-2xl border border-[#ead8ca] bg-white shadow-2xl shadow-[#8d3f21]/15" role="menu">
-                    <div className="border-b border-[#ead8ca] bg-[#fff9f4] px-5 py-4">
-                      <strong className="block text-sm text-[#201816]">{user.displayName}</strong>
-                      <span className="mt-1 block truncate text-xs text-[#5f514c]">{user.email}</span>
-                      <span className="mt-2 inline-flex rounded-full bg-[#f7ece4] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8d3f21]">
-                        {isAdmin ? "Admin" : "Usuario"}
-                      </span>
-                    </div>
-
-                    <div className="p-2 text-sm font-semibold text-[#201816]">
-                      <Link
-                        className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
-                        href={authNavigation.account}
-                        onClick={() => setIsMenuOpen(false)}
-                        role="menuitem"
-                      >
-                        <AccountCircleOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
-                        Mi cuenta
-                      </Link>
-                      <Link
-                        className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
-                        href="/mi-cuenta#configuracion"
-                        onClick={() => setIsMenuOpen(false)}
-                        role="menuitem"
-                      >
-                        <SettingsOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
-                        Configuracion
-                      </Link>
-                      {isCreator || isAdmin ? (
-                        <Link
-                          className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
-                          href="/studio"
-                          onClick={() => setIsMenuOpen(false)}
-                          role="menuitem"
-                        >
-                          <LibraryMusicOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
-                          Creator Studio
-                        </Link>
-                      ) : null}
-                      {isAdmin ? (
-                        <Link
-                          className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
-                          href={authNavigation.admin}
-                          onClick={() => setIsMenuOpen(false)}
-                          role="menuitem"
-                        >
-                          <AdminPanelSettingsOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
-                          Panel admin
-                        </Link>
-                      ) : null}
+              {isNotifOpen ? (
+                <div id="alerts-panel" role="region" aria-label="Notificaciones" tabIndex={0} className="ct-panel absolute right-0 mt-[12px] w-[min(22rem,calc(100vw-32px))] rounded-2xl border border-[#ead8ca] bg-white shadow-2xl shadow-[#8d3f21]/15">
+                  <div className="flex items-center justify-between border-b border-[#ead8ca] bg-[#fff9f4] px-4 py-3">
+                    <strong className="font-serif text-base text-[#201816]">Notificaciones</strong>
+                    {unreadCount > 0 ? (
                       <button
-                        className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[#9b2f20] transition hover:bg-red-50"
                         type="button"
-                        onClick={logout}
-                        role="menuitem"
+                        onClick={() => void markAllNotificationsRead()}
+                        className="min-h-11 text-xs font-bold text-[#8d3f21] hover:underline"
                       >
-                        <LogoutOutlinedIcon fontSize="small" />
-                        Cerrar sesion
+                        Marcar leídas
                       </button>
-                    </div>
+                    ) : null}
                   </div>
-                ) : null}
-              </div>
-            </>
+                  <div className="divide-y divide-[#f1e5dc]">
+                    {notifications.length ? (
+                      notifications.map((item) => (
+                        <article key={item.id} className={"px-4 py-3 text-xs " + (item.readAt ? "bg-white" : "bg-[#fff8f3]")}>
+                          <div className="flex items-start justify-between gap-2">
+                            <strong className="text-[#201816]">{item.title}</strong>
+                            {!item.readAt ? <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#8d3f21]" /> : null}
+                          </div>
+                          <p className="mt-1 leading-5 text-[#5f514c]">{item.body}</p>
+                        </article>
+                      ))
+                    ) : (
+                      <p className="px-4 py-6 text-center text-xs text-[#6f5e56]">No tienes notificaciones pendientes.</p>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {isLoadingSession ? (
+            <div className="size-[44px] animate-pulse rounded-full bg-white/60" aria-label="Cargando sesión" />
           ) : (
-            <>
-              <Link
-                href={authNavigation.register}
-                className="hidden items-center gap-2 rounded-xl border border-[#ead8ca] bg-white/75 px-5 py-4 text-sm font-semibold text-[#201816] shadow-sm transition hover:border-[#c89278] hover:bg-white sm:inline-flex"
+            <div>
+              <button
+                className="grid size-[44px] place-items-center rounded-full border border-[#d8b8a5] bg-[#fff9f4]/90 text-[#8d3f21] shadow-sm transition hover:border-[#a75b38] hover:bg-[#f7ece4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8d3f21]"
+                type="button"
+                aria-label={user ? `Abrir menú de cuenta de ${user.displayName}` : "Iniciar sesión o crear una cuenta"}
+                title={user ? user.displayName : "Mi cuenta"}
+                aria-expanded={isMenuOpen}
+                aria-controls="account-menu"
+                onClick={() => togglePanel("account-menu")}
               >
-                <PersonAddAltOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
-                Registrarse
-              </Link>
-              <Link
-                href={authNavigation.login}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#8d3f21] px-5 py-4 text-sm font-semibold text-white shadow-lg shadow-[#8d3f21]/20 transition hover:bg-[#733217]"
-              >
-                <PersonOutlineOutlinedIcon fontSize="small" />
-                <span className="hidden sm:inline">Iniciar sesion</span>
-              </Link>
-            </>
+                {user?<span className="text-[min(0.875rem,18px)] font-bold">{user.displayName.split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span>:<PersonOutlineOutlinedIcon fontSize="small" />}
+              </button>
+
+              {isMenuOpen ? (
+                <div id="account-menu" className="ct-panel absolute right-0 mt-[12px] w-[min(19rem,calc(100vw-32px))] rounded-2xl border border-[#ead8ca] bg-white shadow-2xl shadow-[#8d3f21]/15">
+                  {user ? (
+                    <>
+                      <div className="border-b border-[#ead8ca] bg-[#fff9f4] px-5 py-4">
+                        <strong className="block text-sm text-[#201816]">{user.displayName}</strong>
+                        <span className="mt-1 block truncate text-xs text-[#5f514c]">{user.email}</span>
+                        <span className="mt-2 inline-flex rounded-full bg-[#f7ece4] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8d3f21]">
+                          {user.isOwner?"Propietario":isAdmin ? "Admin" : isCreator ? "Creador" : isMember ? "Miembro" : "Usuario"}
+                        </span>
+                      </div>
+
+                      <div className="p-2 text-sm font-semibold text-[#201816]">
+                        <Link
+                          className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
+                          href={authNavigation.account}
+                          onClick={closePanel}
+                        >
+                          <AccountCircleOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
+                          Mi cuenta
+                        </Link>
+                        <Link
+                          className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
+                          href={`/perfil/${user.username}`}
+                          onClick={closePanel}
+                        >
+                          <PublicRoundedIcon fontSize="small" className="text-[#8d3f21]" />
+                          Perfil público
+                        </Link>
+                        <Link
+                          className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
+                          href="/mi-cuenta#configuracion"
+                          onClick={closePanel}
+                        >
+                          <SettingsOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
+                          Configuración
+                        </Link>
+                        <Link href="/laboratorio-partituras" onClick={closePanel}
+                          className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-[#fff4ec]">
+                          <LibraryMusicOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
+                          Compartir creación
+                        </Link>
+                        {isCreator || isAdmin ? (
+                          <Link
+                            className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
+                            href="/studio"
+                            onClick={closePanel}
+                          >
+                            <LibraryMusicOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
+                            Creator Studio
+                          </Link>
+                        ) : null}
+                        {user?.isOwner && <Link onClick={closePanel} href="/superadmin" className="block rounded-xl bg-[#f9ece2] px-4 py-3 text-sm font-bold text-[#8d3f21]">Superadmin</Link>}
+                        {isAdmin ? (
+                          <Link
+                            className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
+                            href={authNavigation.admin}
+                            onClick={closePanel}
+                          >
+                            <AdminPanelSettingsOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
+                            Panel admin
+                          </Link>
+                        ) : null}
+                        <Link
+                          className="flex items-center gap-3 rounded-xl px-3 py-3 transition hover:bg-[#fff4ec]"
+                          href="/comunidad"
+                          onClick={closePanel}
+                        >
+                          <HelpOutlineOutlinedIcon fontSize="small" className="text-[#8d3f21]" />
+                          Ayuda y comunidad
+                        </Link>
+                        <button
+                          className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[#9b2f20] transition hover:bg-red-50"
+                          type="button"
+                          onClick={logout}
+                        >
+                          <LogoutOutlinedIcon fontSize="small" />
+                          Cerrar sesión
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="border-b border-[#ead8ca] bg-[#fff9f4] px-5 py-4">
+                      <strong className="block font-serif text-lg text-[#201816]">Tu espacio musical</strong>
+                      <p className="mt-1 text-sm leading-5 text-[#5f514c]">Inicia sesión o crea una cuenta para guardar tus obras y continuar donde lo dejaste.</p>
+                      <div className="mt-4 grid gap-2">
+                        <Link
+                          href={authNavigation.login}
+                          onClick={closePanel}
+                          className="flex items-center justify-center gap-2 rounded-xl bg-[#8d3f21] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#733217]"
+                        >
+                          <PersonOutlineOutlinedIcon fontSize="small" />
+                          Iniciar sesión
+                        </Link>
+                        <Link
+                          href={authNavigation.register}
+                          onClick={closePanel}
+                          className="flex items-center justify-center rounded-xl border border-[#ead8ca] bg-white px-4 py-3 text-sm font-bold text-[#713b25] transition hover:bg-[#fff4ec]"
+                        >
+                          Crear cuenta
+                        </Link>
+                        <Link href="/laboratorio-partituras" onClick={closePanel}
+                          className="flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-[#8d3f21] hover:bg-[#f7ece4]">
+                          <LibraryMusicOutlinedIcon fontSize="small" /> Compartir creación
+                        </Link>
+                        <Link
+                          href="/comunidad"
+                          onClick={closePanel}
+                          className="flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-[#7a6255] transition hover:bg-[#f7ece4]"
+                        >
+                          <MenuBookOutlinedIcon fontSize="small" />
+                          Ayuda y comunidad
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
           )}
         </div>
       </nav>

@@ -10,7 +10,15 @@ type AdminSummary = {
 };
 
 type ReviewWork = { id: string; title: string; composer: string; slug: string };
-type AdminUser = { id: string; displayName: string; email: string; roles: string[] };
+type AdminUser = {
+  id: string;
+  username?: string;
+  displayName: string;
+  email: string;
+  roles: string[];
+  subscriptionTier?: string;
+  creatorStatus?: string;
+};
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -49,7 +57,7 @@ export default function AdminDashboard() {
     }).then((data) => setUsers(data.users)).catch((caughtError) => setError(caughtError.message));
   }, []);
 
-  async function grant(user: AdminUser, action: "member" | "creator") {
+  async function grant(user: AdminUser, action: "creator") {
     setBusy(user.id);
     setError("");
     try {
@@ -143,9 +151,23 @@ export default function AdminDashboard() {
         <h2 className="font-serif text-2xl font-bold">Usuarios</h2>
         <p className="mt-2 text-sm text-[#ead8ca]">Las activaciones son manuales y no representan un pago.</p>
         {users.map((user) => <article key={user.id} className="mt-4 flex flex-wrap items-center gap-3 border-t border-white/15 pt-4">
-          <div className="min-w-56 flex-1"><strong>{user.displayName}</strong><p className="text-sm text-[#ead8ca]">{user.email} · {user.roles.join(", ")}</p></div>
-          <button disabled={!!busy || user.roles.includes("creator")} onClick={() => void grant(user, "creator")} className="rounded border px-3 py-2 text-sm disabled:opacity-40">Activar creador</button>
-          <button disabled={!!busy || user.roles.includes("member")} onClick={() => void grant(user, "member")} className="rounded border px-3 py-2 text-sm disabled:opacity-40">Dar acceso Plus</button>
+          <div className="min-w-56 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong>{user.displayName}</strong>
+              {user.creatorStatus === "pending" ? (
+                <span className="rounded-full bg-[#e6b99f] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#201816]">
+                  Solicita Creator Studio
+                </span>
+              ) : null}
+              {user.username ? (
+                <Link href={`/perfil/${user.username}`} className="text-xs text-[#e6b99f] underline">
+                  @{user.username}
+                </Link>
+              ) : null}
+            </div>
+            <p className="text-sm text-[#ead8ca]">{user.email} · {user.roles.join(", ")} · Plan {(user.subscriptionTier || "free").toUpperCase()}</p>
+          </div>
+          <button disabled={!!busy || user.roles.includes("creator")} onClick={() => void grant(user, "creator")} className="rounded border px-3 py-2 text-sm disabled:opacity-40">{user.creatorStatus === "pending" ? "Aprobar creador" : "Activar creador"}</button>
         </article>)}
       </section>
     </section>

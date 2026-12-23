@@ -29,7 +29,7 @@ export const rolePermissions: Record<PlatformRole, Permission[]> = {
     Permission.CreatorUpload,
     Permission.CreatorMonetize,
   ],
-  [PlatformRole.Admin]: Object.values(Permission),
+  [PlatformRole.Admin]: Object.values(Permission).filter(p=>p!==Permission.AdminManageSubscriptions&&p!==Permission.AdminGrantPermissions),
 };
 
 export function resolvePermissions(roles: PlatformRole[]) {

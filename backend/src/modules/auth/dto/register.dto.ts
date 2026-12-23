@@ -1,4 +1,5 @@
-﻿import { IsEmail, IsString, MinLength } from "class-validator";
+﻿import { IsEmail, IsIn, IsOptional, IsString, MinLength } from "class-validator";
+import { ExperienceLevel } from "../../../common/types/auth.types";
 
 export class RegisterDto {
   @IsString()
@@ -15,4 +16,8 @@ export class RegisterDto {
   @IsString()
   @MinLength(8)
   password!: string;
+
+  @IsOptional()
+  @IsIn(["beginner", "student", "professional"])
+  experienceLevel?: ExperienceLevel;
 }

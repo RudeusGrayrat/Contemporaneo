@@ -1,0 +1,2 @@
+# Keep the seeded MusicXML byte lengths identical on Windows and Linux.
+backend/assets/demo/*.musicxml text eol=lf

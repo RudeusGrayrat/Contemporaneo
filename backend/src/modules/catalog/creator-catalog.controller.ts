@@ -70,4 +70,9 @@ export class CreatorCatalogController {
   submit(@CurrentUser() user: SafeUser, @Param("workId") workId: string) {
     return this.catalogService.submitForReview(user, workId);
   }
+
+  @Post("works/:workId/reopen")
+  reopen(@CurrentUser() user: SafeUser, @Param("workId") workId: string) {
+    return this.catalogService.reopenDraft(user, workId);
+  }
 }

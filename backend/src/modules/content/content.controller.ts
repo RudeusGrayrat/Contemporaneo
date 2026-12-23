@@ -79,7 +79,7 @@ export class ContentController {
 
     try {
       const payload = this.jwtService.verify(token);
-      const user = await this.usersRepository.findById(payload.sub);
+      const user = await this.usersRepository.findSessionUser(payload.sub, payload.version);
       return user ? this.usersRepository.toSafeUser(user) : null;
     } catch {
       return null;

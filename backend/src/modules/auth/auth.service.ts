@@ -28,6 +28,7 @@ export class AuthService {
       username,
       displayName: dto.displayName.trim(),
       password: dto.password,
+      experienceLevel: dto.experienceLevel ?? "beginner",
     });
 
     return this.createSession(user);
@@ -41,12 +42,12 @@ export class AuthService {
     const isPasswordValid = await this.passwordService.verify(dto.password, user.passwordHash);
     if (!isPasswordValid) throw new UnauthorizedException("Credenciales invalidas.");
 
-    return this.createSession(this.usersRepository.toSafeUser(user));
+    return this.createSession(this.usersRepository.toSafeUser(user), user.sessionVersion);
   }
 
-  createSession(user: SafeUser) {
+  createSession(user: SafeUser, version = 0) {
     const session = this.jwtService.sign({
-      sub: user.id,
+      sub: user.id, version,
       email: user.email,
       username: user.username,
       roles: user.roles,

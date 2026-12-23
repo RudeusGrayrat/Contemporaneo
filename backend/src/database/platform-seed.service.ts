@@ -98,14 +98,7 @@ export class PlatformSeedService {
       plans.map((plan) =>
         this.prisma.membershipPlan.upsert({
           where: { code: plan.code },
-          update: {
-            name: plan.name,
-            description: plan.description,
-            priceCents: plan.priceCents,
-            tier: plan.tier,
-            features: plan.features,
-            isActive: true,
-          },
+          update: {},
           create: {
             code: plan.code,
             name: plan.name,

@@ -111,6 +111,8 @@ export type StudioWork = {
   status: "draft" | "review" | "published" | "blocked";
   visibility: string;
   accessTier: string;
+  priceCents?: number | null;
+  youtubeUrl?: string | null;
   reviewNote: string | null;
   editions: StudioEdition[];
   updatedAt: string;

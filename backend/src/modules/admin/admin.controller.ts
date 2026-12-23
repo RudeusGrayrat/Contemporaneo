@@ -2,7 +2,7 @@ import { Controller, Get, Param, Patch, UseGuards } from "@nestjs/common";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../../common/guards/roles.guard";
-import { PlatformRole, SubscriptionTier } from "../../common/types/auth.types";
+import { PlatformRole } from "../../common/types/auth.types";
 import { UsersService } from "../users/users.service";
 
 @Controller("admin")
@@ -28,12 +28,6 @@ export class AdminController {
   @Get("users")
   async users() {
     return { users: await this.usersService.findAllSafe() };
-  }
-
-  @Patch("users/:id/member")
-  async grantMember(@Param("id") id: string) {
-    const user = await this.usersService.grantMember(id, SubscriptionTier.Plus);
-    return { user };
   }
 
   @Patch("users/:id/creator")

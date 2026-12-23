@@ -23,6 +23,6 @@ export class AuthController {
   @Get("me")
   @UseGuards(JwtAuthGuard)
   me(@CurrentUser() user: SafeUser) {
-    return { user };
+    return { user: { ...user, isOwner: !!process.env.SUPERADMIN_USER_ID && user.id === process.env.SUPERADMIN_USER_ID.trim() } };
   }
 }

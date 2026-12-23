@@ -17,4 +17,28 @@ export class CatalogSearchDto {
   @IsString()
   @MaxLength(120)
   query?: string;
+
+  @Transform(trim)
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  instrument?: string;
+
+  @Transform(trim)
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  level?: string;
+
+  @Transform(trim)
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  accessTier?: string;
+
+  @Transform(trim)
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  tag?: string;
 }

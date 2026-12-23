@@ -1,14 +1,25 @@
+import Link from "next/link";
 import PublicCatalog from "@/features/catalog/components/PublicCatalog";
 
 export default function LibraryPage() {
   return (
-    <main className="min-h-screen bg-[#fff9f4] px-6 pb-16 pt-32 text-[#201816]">
-      <section className="mx-auto max-w-7xl">
-        <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#8d3f21]">Biblioteca</p>
-        <h1 className="mt-3 font-serif text-5xl font-bold">Catalogo musical</h1>
-        <p className="mt-4 max-w-2xl text-[#5f514c]">
-          Obras publicadas, versionadas y entregadas segun el acceso de cada usuario.
-        </p>
+    <main className="min-h-screen bg-[#fff9f4] pb-20 pt-28 text-[#201816]">
+      <section className="mx-auto max-w-7xl px-6 lg:px-10">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-serif text-4xl font-bold tracking-tight sm:text-5xl">Biblioteca</h1>
+            <p className="mt-3 text-[#5f514c]">Busca una obra y elige cómo practicarla.</p>
+          </div>
+          <div className="flex gap-5 text-sm font-semibold text-[#8d3f21]">
+            <Link className="hover:underline" href="/pricing">
+              Ver planes
+            </Link>
+            <Link className="hover:underline" href="/laboratorio-partituras">
+              Subir una obra ↗
+            </Link>
+          </div>
+        </header>
+
         <PublicCatalog />
       </section>
     </main>

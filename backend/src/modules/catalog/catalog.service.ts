@@ -9,6 +9,7 @@ import { AssetUrlSignerService, AssetDisposition } from "../storage/asset-url-si
 import { PRIVATE_STORAGE, PrivateStoragePort } from "../storage/private-storage.port";
 import { CreateEditionDto } from "./dto/create-edition.dto";
 import { CreateWorkDto } from "./dto/create-work.dto";
+import { CatalogSearchDto } from "./dto/review-action.dto";
 import { MusicFileValidatorService, MusicXmlAnalysisReport, UploadSlot, ValidatedUpload } from "./validation/music-file-validator.service";
 
 type UploadFiles = Partial<Record<UploadSlot, Express.Multer.File[]>>;
@@ -118,6 +119,8 @@ export class CatalogService {
           timeSignature: input.timeSignature || null,
           visibility: "private",
           accessTier: input.accessTier,
+          priceCents: typeof input.priceCents === "number" && input.priceCents > 0 ? input.priceCents : null,
+          youtubeUrl: input.youtubeUrl ? this.sanitizeYoutubeUrl(input.youtubeUrl) : null,
           status: "draft",
           licenseId: license.id,
           tags: { create: tags.map((tag) => ({ tagId: tag.id })) },
@@ -494,6 +497,42 @@ export class CatalogService {
     return { work: this.serializeWorkspace(updated) };
   }
 
+  async reopenDraft(user: SafeUser, workId: string) {
+    this.assertCreator(user);
+    const work = await this.prisma.work.findUnique({
+      where: { id: workId },
+      include: workspaceInclude,
+    });
+    this.assertManageWork(user, work);
+    if (work.status !== "blocked" && work.status !== "published") {
+      throw new ConflictException("Solo una obra bloqueada o publicada requiere reabrirse como borrador.");
+    }
+
+    const previousStatus = work.status;
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (previousStatus === "blocked") {
+        await tx.edition.updateMany({
+          where: { workId },
+          data: { status: "draft" },
+        });
+      }
+      return tx.work.update({
+        where: { id: workId },
+        data: {
+          status: "draft",
+          blockedAt: null,
+          submittedAt: null,
+        },
+        include: workspaceInclude,
+      });
+    });
+
+    await this.audit(user.id, "catalog.work.reopened", "Work", workId, {
+      previousStatus,
+    });
+    return { work: this.serializeWorkspace(updated) };
+  }
+
   async publish(user: SafeUser, workId: string) {
     this.assertAdmin(user);
     const work = await this.prisma.work.findUnique({
@@ -505,31 +544,67 @@ export class CatalogService {
       throw new ConflictException("Solo una obra en revision puede publicarse.");
     }
 
-    const edition = work.editions.find((item) => item.isDefault) ?? work.editions[0];
-    const version = edition?.versions.find((item) => ["valid", "warning"].includes(item.validationStatus));
-    if (!edition || !version) {
+    const publishablePairs = work.editions
+      .map((edition) => ({
+        edition,
+        version: edition.versions.find((item) => ["valid", "warning"].includes(item.validationStatus)),
+      }))
+      .filter((pair): pair is { edition: (typeof work.editions)[number]; version: WorkspaceVersion } => Boolean(pair.version));
+
+    if (!publishablePairs.length) {
       throw new BadRequestException("No existe una version publicable; los diagnosticos bloqueantes deben corregirse.");
     }
 
+    const publishableEditionIds = publishablePairs.map((pair) => pair.edition.id);
+    const now = new Date();
+
     const updated = await this.prisma.$transaction(async (tx) => {
-      await tx.scoreVersion.updateMany({
-        where: { editionId: edition.id, status: "published" },
-        data: { status: "archived" },
+      for (const { edition, version } of publishablePairs) {
+        await tx.scoreVersion.updateMany({
+          where: { editionId: edition.id, status: "published", id: { not: version.id } },
+          data: { status: "archived" },
+        });
+        await tx.scoreVersion.update({
+          where: { id: version.id },
+          data: { status: "published", publishedAt: now },
+        });
+        await tx.edition.update({
+          where: { id: edition.id },
+          data: { status: "published" },
+        });
+      }
+      await tx.edition.updateMany({
+        where: { workId, id: { notIn: publishableEditionIds }, status: "review" },
+        data: { status: "draft" },
       });
-      await tx.scoreVersion.update({
-        where: { id: version.id },
-        data: { status: "published", publishedAt: new Date() },
+      await tx.notification.create({
+        data: {
+          userId: work.ownerId,
+          type: "catalog.published",
+          title: "Obra publicada en el catálogo",
+          body: `Tu obra "${work.title}" superó la revisión editorial y ya está disponible en la biblioteca (${publishablePairs.length} ${publishablePairs.length === 1 ? "edición publicada" : "ediciones publicadas"}).`,
+        },
       });
-      await tx.edition.update({
-        where: { id: edition.id },
-        data: { status: "published" },
+      const followers = await tx.creatorFollow.findMany({
+        where: { creatorId: work.ownerId },
+        select: { followerId: true },
       });
+      if (followers.length > 0) {
+        await tx.notification.createMany({
+          data: followers.map((f) => ({
+            userId: f.followerId,
+            type: "creator.new_work",
+            title: "Nueva obra de un creador que sigues",
+            body: `Ya puedes practicar "${work.title}" en Contemporáneo.`,
+          })),
+        });
+      }
       return tx.work.update({
         where: { id: workId },
         data: {
           status: "published",
           visibility: "public",
-          publishedAt: new Date(),
+          publishedAt: now,
           blockedAt: null,
           reviewNote: null,
         },
@@ -538,8 +613,10 @@ export class CatalogService {
     });
 
     await this.audit(user.id, "catalog.work.published", "Work", workId, {
-      editionId: edition.id,
-      version: version.version,
+      editions: publishablePairs.map((pair) => ({
+        editionId: pair.edition.id,
+        version: pair.version.version,
+      })),
     });
     return { work: this.serializeWorkspace(updated) };
   }
@@ -551,10 +628,24 @@ export class CatalogService {
       throw new BadRequestException("Indica un motivo de bloqueo entre 5 y 500 caracteres.");
     }
 
+    const existing = await this.prisma.work.findUnique({
+      where: { id: workId },
+      select: { id: true, ownerId: true, title: true },
+    });
+    if (!existing) throw new NotFoundException("Obra no encontrada.");
+
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.edition.updateMany({
         where: { workId },
         data: { status: "blocked" },
+      });
+      await tx.notification.create({
+        data: {
+          userId: existing.ownerId,
+          type: "catalog.blocked",
+          title: "Obra requiere ajustes editoriales",
+          body: `La revisión de "${existing.title}" registró observaciones: ${note}`,
+        },
       });
       return tx.work.update({
         where: { id: workId },
@@ -596,30 +687,250 @@ export class CatalogService {
     return { composers, instruments, licenses, tags };
   }
 
-  async publishedCatalog(query?: string) {
+  async publishedCatalog(filters: CatalogSearchDto = {}) {
+    const search = filters.query?.trim();
+    const instrument = filters.instrument?.trim();
+    const level = filters.level?.trim();
+    const accessTier = filters.accessTier?.trim();
+    const tag = filters.tag?.trim();
+
     const works = await this.prisma.work.findMany({
       where: {
         status: "published",
         visibility: "public",
-        ...(query?.trim()
+        ...(search
           ? {
-              OR: [{ title: { contains: query.trim() } }, { composer: { contains: query.trim() } }, { instrument: { contains: query.trim() } }],
+              OR: [
+                { title: { contains: search, mode: "insensitive" } },
+                { composer: { contains: search, mode: "insensitive" } },
+                { instrument: { contains: search, mode: "insensitive" } },
+                { summary: { contains: search, mode: "insensitive" } },
+                { tags: { some: { tag: { name: { contains: search, mode: "insensitive" } } } } },
+              ],
+            }
+          : {}),
+        ...(instrument
+          ? {
+              OR: [
+                { instrument: { equals: instrument, mode: "insensitive" } },
+                { editions: { some: { status: "published", instrument: { equals: instrument, mode: "insensitive" } } } },
+              ],
+            }
+          : {}),
+        ...(level ? { level: { equals: level, mode: "insensitive" } } : {}),
+        ...(accessTier ? { accessTier: { equals: accessTier, mode: "insensitive" } } : {}),
+        ...(tag
+          ? {
+              tags: {
+                some: {
+                  tag: {
+                    OR: [
+                      { slug: { equals: tag, mode: "insensitive" } },
+                      { name: { equals: tag, mode: "insensitive" } },
+                    ],
+                  },
+                },
+              },
             }
           : {}),
       },
-      orderBy: { publishedAt: "desc" },
-      take: 50,
+      orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+      take: 60,
       include: {
+        owner: { select: { username: true, displayName: true } },
         composerEntity: true,
         license: true,
         tags: { include: { tag: true } },
         editions: {
           where: { status: "published" },
-          include: { instrumentEntity: true },
+          include: {
+            instrumentEntity: true,
+            parts: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, instrument: true, measureCount: true, supportsTablature: true } },
+          },
+        },
+        _count: {
+          select: {
+            favorites: true,
+            comments: { where: { status: "visible" } },
+          },
         },
       },
     });
     return { works };
+  }
+
+  async publishedWorkDetail(slug: string, viewerUser: SafeUser | null) {
+    const work = await this.prisma.work.findUnique({
+      where: { slug },
+      include: {
+        owner: { select: { id: true, username: true, displayName: true } },
+        composerEntity: true,
+        license: true,
+        tags: { include: { tag: true } },
+        editions: {
+          orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+          include: {
+            instrumentEntity: true,
+            parts: { orderBy: { sortOrder: "asc" } },
+            versions: {
+              orderBy: { version: "desc" },
+              include: { assets: { orderBy: { createdAt: "asc" } } },
+            },
+          },
+        },
+        _count: {
+          select: {
+            favorites: true,
+            comments: { where: { status: "visible" } },
+          },
+        },
+      },
+    });
+
+    if (!work) throw new NotFoundException("Obra no encontrada.");
+    const isAdmin = viewerUser?.roles.includes(PlatformRole.Admin) ?? false;
+    const ownsWork = viewerUser?.id === work.ownerId;
+    const canManage = isAdmin || ownsWork;
+    const isPublic = work.status === "published" && work.visibility === "public";
+    if (!isPublic && !canManage) throw new NotFoundException("Obra no encontrada.");
+
+    const viewerPermissions = viewerUser?.permissions ?? [
+      Permission.ContentPreview,
+      Permission.ContentPlayFree,
+      Permission.ContentDownloadFree,
+    ];
+
+    const isFavorite = viewerUser
+      ? Boolean(
+          await this.prisma.favorite.findUnique({
+            where: { userId_workId: { userId: viewerUser.id, workId: work.id } },
+            select: { id: true },
+          }),
+        )
+      : false;
+
+    const hasPurchased = viewerUser
+      ? Boolean(
+          await this.prisma.workPurchase.findUnique({
+            where: { buyerId_workId: { buyerId: viewerUser.id, workId: work.id }, status: "paid", provider: { notIn: ["sandbox","simulator","paypal-sandbox"] } },
+            select: { id: true },
+          }),
+        )
+      : false;
+
+    const isFollowingCreator = viewerUser && viewerUser.id !== work.ownerId
+      ? Boolean(
+          await this.prisma.creatorFollow.findUnique({
+            where: { followerId_creatorId: { followerId: viewerUser.id, creatorId: work.ownerId } },
+            select: { id: true },
+          }),
+        )
+      : false;
+
+    const followersCount = await this.prisma.creatorFollow.count({
+      where: { creatorId: work.ownerId },
+    });
+
+    const visibleEditions = work.editions
+      .filter((edition) => (canManage ? edition.status !== "blocked" : edition.status === "published"))
+      .map((edition) => {
+        const activeVersion = edition.versions.find((version) =>
+          canManage ? ["valid", "warning"].includes(version.validationStatus) && version.status !== "archived" : version.status === "published",
+        );
+        const downloadableAssets = (activeVersion?.assets ?? [])
+          .filter((asset) => asset.downloadable)
+          .map((asset) => {
+            const allowedByTier =
+              edition.accessTier === "single_sale" || work.accessTier === "single_sale"
+                ? hasPurchased
+                : hasPurchased || viewerPermissions.includes(asset.requiredPermission as Permission);
+            const allowed = canManage || allowedByTier;
+            return {
+              id: asset.id,
+              code: asset.code,
+              kind: asset.kind,
+              originalName: asset.originalName,
+              mimeType: asset.mimeType,
+              sizeBytes: asset.sizeBytes,
+              access: asset.access,
+              allowed,
+              lockedReason: allowed
+                ? null
+                : edition.accessTier === "single_sale" || work.accessTier === "single_sale"
+                  ? "Desbloquea esta obra con compra individual."
+                  : asset.access === "premium"
+                    ? "Disponible comprando esta obra suelta o con Membresía Plus / Pro."
+                    : "Inicia sesión para descargar este recurso.",
+            };
+          });
+
+        return {
+          id: edition.id,
+          slug: edition.slug,
+          title: edition.title,
+          instrument: edition.instrumentEntity?.name ?? edition.instrument,
+          accessTier: edition.accessTier,
+          status: edition.status,
+          isDefault: edition.isDefault,
+          origin: edition.origin,
+          measureCount: edition.parts.length ? Math.max(...edition.parts.map((part) => part.measureCount)) : 0,
+          parts: edition.parts.map((part) => ({
+            id: part.id,
+            name: part.name,
+            instrument: part.instrument,
+            staffCount: part.staffCount,
+            supportsTablature: part.supportsTablature,
+          })),
+          downloads: downloadableAssets,
+        };
+      });
+
+    return {
+      work: {
+        id: work.id,
+        slug: work.slug,
+        title: work.title,
+        summary: work.summary,
+        composer: work.composerEntity?.name ?? work.composer,
+        composerBio: work.composerEntity?.biography ?? null,
+        arranger: work.arranger,
+        instrument: work.instrument,
+        level: work.level,
+        tempo: work.tempo,
+        musicalKey: work.musicalKey,
+        timeSignature: work.timeSignature,
+        accessTier: work.accessTier,
+        priceCents: work.priceCents,
+        youtubeUrl: work.youtubeUrl,
+        status: work.status,
+        publishedAt: work.publishedAt,
+        owner: {
+          id: work.owner.id,
+          username: work.owner.username,
+          displayName: work.owner.displayName,
+          followersCount,
+        },
+        license: work.license,
+        tags: work.tags.map((item) => item.tag),
+        editions: visibleEditions,
+        stats: {
+          favorites: work._count.favorites,
+          comments: work._count.comments,
+        },
+      },
+      viewer: {
+        authenticated: Boolean(viewerUser),
+        displayName: viewerUser?.displayName ?? "Invitado",
+        subscriptionTier: viewerUser?.subscriptionTier ?? "free",
+        experienceLevel: viewerUser?.experienceLevel ?? "beginner",
+        isFavorite,
+        hasPurchased,
+        isFollowingCreator,
+        isOwner: ownsWork,
+        canComment: viewerPermissions.includes(Permission.CommentCreate),
+        canManage,
+      },
+    };
   }
 
   async createAssetUrl(user: SafeUser, assetId: string, disposition: AssetDisposition) {
@@ -631,7 +942,17 @@ export class CatalogService {
 
     const ownsWork = asset.edition.work.ownerId === user.id;
     const isAdmin = user.roles.includes(PlatformRole.Admin);
-    const allowedPublishedDownload = asset.edition.work.status === "published" && asset.downloadable && user.permissions.includes(asset.requiredPermission as Permission);
+    const hasPurchased = Boolean(
+      await this.prisma.workPurchase.findUnique({
+        where: { buyerId_workId: { buyerId: user.id, workId: asset.edition.work.id }, status: "paid", provider: { notIn: ["sandbox","simulator","paypal-sandbox"] } },
+        select: { id: true },
+      }),
+    );
+    const singleSaleOnly = asset.edition.accessTier === "single_sale" || asset.edition.work.accessTier === "single_sale";
+    const allowedPublishedDownload =
+      asset.edition.work.status === "published" &&
+      asset.downloadable &&
+      (hasPurchased || (!singleSaleOnly && user.permissions.includes(asset.requiredPermission as Permission)));
     if (!ownsWork && !isAdmin && !allowedPublishedDownload) {
       throw new ForbiddenException("No tienes permiso para solicitar este asset.");
     }
@@ -639,9 +960,21 @@ export class CatalogService {
       throw new ConflictException("El proveedor de este asset no admite URLs locales.");
     }
 
+    if (disposition === "attachment") {
+      await this.prisma.downloadEvent.create({
+        data: {
+          userId: user.id,
+          workId: asset.edition.work.id,
+          resourceId: asset.id,
+        },
+      });
+    }
+
     await this.audit(user.id, "asset.url.issued", "Asset", asset.id, {
       disposition,
     });
+    const signed = this.signer.create(asset.id, disposition);
+    const parsedUrl = new URL(signed.url);
     return {
       asset: {
         id: asset.id,
@@ -650,7 +983,9 @@ export class CatalogService {
         checksum: asset.checksum,
         sizeBytes: asset.sizeBytes,
       },
-      ...this.signer.create(asset.id, disposition),
+      url: "/api/content-assets/" + encodeURIComponent(asset.id) + "/file" + parsedUrl.search,
+      directUrl: signed.url,
+      expiresAt: signed.expiresAt,
     };
   }
 
@@ -735,6 +1070,30 @@ export class CatalogService {
     return originalName.replace(/(\.musicxml|\.xml)$/i, "") + ".preview.musicxml";
   }
 
+  private sanitizeYoutubeUrl(raw: string): string | null {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
+      const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+      if (host === "youtu.be") {
+        const id = parsed.pathname.slice(1).split("/")[0];
+        return /^[a-zA-Z0-9_-]{6,15}$/.test(id) ? `https://www.youtube.com/embed/${id}` : null;
+      }
+      if (host === "youtube.com" || host === "m.youtube.com") {
+        if (parsed.pathname.startsWith("/embed/")) {
+          const id = parsed.pathname.split("/")[2] ?? "";
+          return /^[a-zA-Z0-9_-]{6,15}$/.test(id) ? `https://www.youtube.com/embed/${id}` : null;
+        }
+        const v = parsed.searchParams.get("v") ?? "";
+        return /^[a-zA-Z0-9_-]{6,15}$/.test(v) ? `https://www.youtube.com/embed/${v}` : null;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   private serializeWorkspace(work: WorkspaceWork) {
     return {
       id: work.id,
@@ -751,6 +1110,8 @@ export class CatalogService {
       status: work.status,
       visibility: work.visibility,
       accessTier: work.accessTier,
+      priceCents: work.priceCents,
+      youtubeUrl: work.youtubeUrl,
       reviewNote: work.reviewNote,
       submittedAt: work.submittedAt,
       publishedAt: work.publishedAt,
