@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlphaTabPlayerController,
   initialPlayerSnapshot,
@@ -30,14 +30,12 @@ export function useAlphaTabPlayer(sourceUrl: string, title: string, composer: st
     };
   }, [sourceUrl, title, composer]);
 
-  const setGuideMix = useCallback((indices: number[] | null) => controllerRef.current?.setGuideMix(indices), []);
-
   return {
     containerRef,
     scrollRef,
     snapshot,
     actions: {
-      setGuideMix,
+      showTracks: (indices: number[]) => controllerRef.current?.showTracks(indices),
       playPause: () => controllerRef.current?.playPause(),
       stop: () => controllerRef.current?.stop(),
       restart: () => controllerRef.current?.restart(),

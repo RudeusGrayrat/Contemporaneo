@@ -2,20 +2,16 @@
 
 import {
   memo,
-  useEffect,
   useId,
   useMemo,
   useState,
-  type ReactNode,
 } from "react";
-import GraphicEqRoundedIcon from "@mui/icons-material/GraphicEqRounded";
-import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
-import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import type {
   ActiveVisualNote as Note,
   PlayerSnapshot,
   PlayerTrack as Track,
 } from "../player/AlphaTabPlayerController";
+import { captions, clean, family, type Kind } from "./instrumentFamily";
 import styles from "./guide.module.css";
 
 const names = [
@@ -33,11 +29,6 @@ const names = [
   "Si",
 ];
 const pitch = (n: number) => names[n % 12] + (Math.floor(n / 12) - 1);
-const clean = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
 const stringSets = {
   guitar: [64, 59, 55, 50, 45, 40],
   bass: [43, 38, 33, 28],
@@ -45,44 +36,7 @@ const stringSets = {
   viola: [69, 62, 55, 48],
   cello: [57, 50, 43, 36],
 };
-const captions = {
-  piano: "Piano",
-  guitar: "Guitarra",
-  violin: "Violín",
-  viola: "Viola",
-  cello: "Violonchelo",
-  bass: "Bajo",
-  flute: "Flauta",
-  clarinet: "Clarinete",
-  notes: "Notas",
-};
-type Kind = keyof typeof captions;
-function family(track: Track): Kind {
-  const n = clean(track.name);
-  if (/violonchelo|cello/.test(n)) return "cello";
-  if (/violin/.test(n)) return "violin";
-  if (/viola/.test(n)) return "viola";
-  if (/clarinet/.test(n)) return "clarinet";
-  if (/flauta dulce|recorder|piccolo|flautin/.test(n)) return "notes";
-  if (/flute|flauta/.test(n)) return "flute";
-  if (/guitar|guitarra/.test(n)) return "guitar";
-  if (/piano|teclado/.test(n)) return "piano";
-  const p = track.program;
-  if (p <= 7) return "piano";
-  if (p >= 24 && p <= 31) return "guitar";
-  if (p >= 32 && p <= 39) return "bass";
-  return (
-    (
-      {
-        40: "violin",
-        41: "viola",
-        42: "cello",
-        71: "clarinet",
-        73: "flute",
-      } as Record<number, Kind>
-    )[p] ?? "notes"
-  );
-}
+
 
 function Keyboard({
   track,
@@ -594,10 +548,11 @@ const Card = memo(function Card({
         <h3>{name}</h3>
         <select
           aria-label={"Guía de " + name}
+          title={view === "auto" ? "Guía automática · " + captions[family(track)] : "Cambiar guía de " + name}
           value={view}
           onChange={(e) => setView(e.target.value as Kind | "auto")}
         >
-          <option value="auto">{captions[family(track)]} · Auto</option>
+          <option value="auto">Auto</option>
           {(["piano", "guitar", "notes"] as const)
             .filter((v) => v !== family(track))
             .map((v) => (
@@ -611,7 +566,7 @@ const Card = memo(function Card({
         <span className={styles.pip} />
         <span>{active ? (playing ? "Ahora" : "Posición") : "Silencio"}</span>
         <b key={notes.map((n) => n.attack).join("-")}>
-          {labels.join(" · ") || "—"}
+          {labels.join(" · ")}
         </b>
         {wind && notes.some((n) => n.writtenMidi !== n.midi) && (
           <span>Suena {notes.map((n) => pitch(n.midi)).join(" ")}</span>
@@ -644,18 +599,16 @@ const Card = memo(function Card({
 
 export default function BeginnerVisualGuide({
   snapshot,
-  onMix,
-  onToggleMetronome,
+  onSelect,
   youtubeUrl,
-  children,
   loading,
+  exitButton,
 }: {
   snapshot: PlayerSnapshot;
-  onMix: (selected: number[] | null) => void;
-  onToggleMetronome: () => void;
+  onSelect: (indices: number[]) => void;
   youtubeUrl?: string | null;
-  children: ReactNode;
   loading: boolean;
+  exitButton?: React.ReactNode;
 }) {
   const {
     tracks,
@@ -665,21 +618,13 @@ export default function BeginnerVisualGuide({
     beatsPerBar,
     isPlaying,
     isPlayerReady,
-    metronomeEnabled,
     transposeSemitones,
   } = snapshot;
-  const [selection, setSelection] = useState<number[] | null>(null);
-  const [isolate, setIsolate] = useState(false);
-  const [expanded, setExpanded] = useState(false);
   const [video, setVideo] = useState(false);
-  const selected = useMemo(() => {
-    if (selection) return selection;
-    const fl = tracks.find((t) => family(t) === "flute");
-    const vn = tracks.find((t) => family(t) === "violin");
-    return fl && vn
-      ? [fl.index, vn.index]
-      : tracks.slice(0, 2).map((t) => t.index);
-  }, [tracks, selection]);
+  const selected = tracks.filter(track => track.visible);
+  const flute = tracks.find(track => family(track) === "flute");
+  const violin = tracks.find(track => family(track) === "violin");
+  const duo = flute && violin ? [flute, violin] : tracks.slice(0, 2);
   const grouped = useMemo(
     () =>
       tracks.map((t) => activeNotes.filter((n) => n.trackIndex === t.index)),
@@ -699,128 +644,33 @@ export default function BeginnerVisualGuide({
       }),
     [tracks],
   );
-  useEffect(() => {
-    if (!isPlayerReady) return;
-    onMix(isolate ? selected : []);
-    return () => onMix(null);
-  }, [isPlayerReady, isolate, onMix, selected]);
-  function toggle(i: number) {
-    if (selected.includes(i)) {
-      if (selected.length > 1) setSelection(selected.filter((k) => k !== i));
-    } else setSelection([...selected, i]);
-  }
   return (
     <section className={styles.guide} aria-label="Guía de instrumentos">
-      <div
-        className={styles.inner}
-        data-expanded={expanded}
-        data-multi={selected.length > 2}
-        data-ensemble={selected.length > 1}
-      >
-        <div className={styles.row}>
-          <h2>
-            Pistas{" "}
-            <small>
-              {selected.length} de {tracks.length}
-            </small>
-          </h2>
-          <button
-            type="button"
-            className={styles.expand}
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded ? "Listo" : "Elegir instrumentos"}
-          </button>
-          <div className={styles.controls}>
-            {children}
-            {tracks.length > 1 && (
-              <select
-                aria-label="Qué escuchar"
-                value={isolate ? "selected" : "all"}
-                onChange={(e) => setIsolate(e.target.value === "selected")}
-              >
-                <option value="all">Escuchar todo</option>
-                <option value="selected">Solo los visibles</option>
-              </select>
-            )}
-            <button onClick={onToggleMetronome} aria-pressed={metronomeEnabled}>
-              <GraphicEqRoundedIcon fontSize="small" />
-              Metrónomo
+      <div className={styles.row}>
+        <strong>Compás {currentMeasure}</strong>
+        <div className={styles.beats} aria-label={"Pulso " + beat + " de " + beatsPerBar}>
+          {Array.from({ length: Math.min(beatsPerBar, 16) }, (_, i) => (
+            <i key={i} data-on={beat === i + 1} />
+          ))}
+        </div>
+        {snapshot.detectedChord && <b className={styles.chord} title="Acorde actual">{snapshot.detectedChord}</b>}
+        <span className={styles.status}>
+          {snapshot.phase === "error" ? "Error de reproducción" : loading || !isPlayerReady ? "Preparando audio…" :
+            isPlaying ? "Reproduciendo" : snapshot.positionMs > 0 ? "En pausa" : selected.length + " de " + tracks.length + " instrumentos"}
+        </span>
+        <div className={styles.actions}>
+          {tracks.length > 2 && (
+            <button type="button" onClick={() => onSelect((selected.length === tracks.length ? duo : tracks).map(track => track.index))}>
+              {selected.length === tracks.length ? "Ver dúo" : "Ver todos"}
             </button>
-            {youtubeUrl && (
-              <button aria-pressed={video} onClick={() => setVideo(!video)}>
-                Video guía
-              </button>
-            )}
-          </div>
+          )}
+          {youtubeUrl && (
+            <button type="button" aria-pressed={video} onClick={() => setVideo(!video)}>Video guía</button>
+          )}
+          {exitButton}
         </div>
-        {tracks.length > 1 && (
-          <div
-            className={styles.picker}
-            role="group"
-            aria-label="Instrumentos visibles"
-          >
-            {tracks.map((t) => (
-              <button
-                key={t.index}
-                aria-pressed={selected.includes(t.index)}
-                disabled={selected.length === 1 && selected[0] === t.index}
-                onClick={() => toggle(t.index)}
-              >
-                {selected.includes(t.index) ? (
-                  <CheckRoundedIcon fontSize="small" />
-                ) : (
-                  <AddRoundedIcon fontSize="small" />
-                )}
-                {displayNames[t.index]}
-              </button>
-            ))}
-            {tracks.length > 2 && (
-              <button
-                className={styles.all}
-                onClick={() =>
-                  setSelection(
-                    selected.length === tracks.length
-                      ? null
-                      : tracks.map((t) => t.index),
-                  )
-                }
-              >
-                {selected.length === tracks.length
-                  ? "Vista inicial"
-                  : "Ver todos"}
-              </button>
-            )}
-          </div>
-        )}
-        <div className={styles.tempo}>
-          <strong>Compás {currentMeasure}</strong>
-          <b className={styles.chord} aria-label={"Acorde actual · "+(snapshot.detectedChord||"sin identificar")}>{snapshot.detectedChord||"Acorde —"}</b>
-          <div
-            className={styles.beats}
-            aria-label={"Pulso " + beat + " de " + beatsPerBar}
-          >
-            {Array.from({ length: Math.min(beatsPerBar, 16) }, (_, i) => (
-              <i key={i} data-on={beat === i + 1} />
-            ))}
-          </div>
-          <span>
-            {snapshot.phase === "error"
-              ? "Error de reproducción"
-              : loading || !isPlayerReady
-                ? "Preparando audio…"
-                : isPlaying
-                  ? isolate
-                    ? "Suenan los instrumentos visibles"
-                    : tracks.length === 1
-                      ? "Reproduciendo"
-                      : "Suena todo el conjunto"
-                  : snapshot.positionMs > 0
-                    ? "En pausa · Revisa la posición"
-                    : "Pulsa reproducir para seguir las notas"}
-          </span>
-        </div>
+      </div>
+      <div className={styles.inner}>
         {snapshot.error && <p role="alert">{snapshot.error}</p>}
         {video && youtubeUrl && (
           <iframe
@@ -831,9 +681,7 @@ export default function BeginnerVisualGuide({
           />
         )}
         <div className={styles.cards} data-count={selected.length}>
-          {tracks
-            .filter((t) => selected.includes(t.index))
-            .map((track) => (
+          {selected.map((track) => (
               <Card
                 key={track.index}
                 track={track}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import ControlHint from "./_components/ControlHint";
 import Nav from "./_components/Nav/Nav";
 
 
@@ -22,6 +23,7 @@ export default function RootLayout({
         <link rel="icon" href="/favicon.ico" />
       </head>
       <body className={inter.className}>
+        <ControlHint />
         <Nav />
         {children}
       </body>

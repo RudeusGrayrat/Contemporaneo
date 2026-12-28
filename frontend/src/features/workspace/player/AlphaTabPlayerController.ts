@@ -473,7 +473,7 @@ export class AlphaTabPlayerController {
   toggleMetronome() {
     if (!this.api) return;
     const enabled = !this.snapshot.metronomeEnabled;
-    const volume = enabled ? Math.max(this.snapshot.metronomeVolume, 0.65) : 0;
+    const volume = enabled ? (this.snapshot.metronomeVolume || 0.65) : 0;
     this.api.metronomeVolume = volume;
     this.update({ metronomeEnabled: enabled, metronomeVolume: volume || this.snapshot.metronomeVolume });
   }
@@ -552,43 +552,21 @@ export class AlphaTabPlayerController {
   }
 
   showOnlyTrack(index: number) {
-    this.update({
-      tracks: this.snapshot.tracks.map((track) => ({
-        ...track,
-        visible: track.index === index,
-      })),
-    });
-    this.renderVisibleTracks();
-    this.syncVisibleListeningMode();
+    this.showTracks([index]);
   }
 
   showAllTracks() {
-    this.update({
-      tracks: this.snapshot.tracks.map((track) => ({ ...track, visible: true })),
-    });
-    this.renderVisibleTracks();
-    this.syncVisibleListeningMode();
+    this.showTracks(this.snapshot.tracks.map(track => track.index));
   }
 
-  // A temporary guide mix leaves the professional mix and score selection untouched.
-  setGuideMix(indices: number[] | null) {
-    const api=this.api;
-    if(!api?.score) return;
-    const tracks=api.score.tracks;
-    api.changeTrackSolo(tracks, false);
-    api.changeTrackMute(tracks, false);
-    if(indices) {
-      if(indices.length) api.changeTrackSolo(tracks.filter(t=>indices.includes(t.index)),true);
-      for(const t of tracks) api.changeTrackVolume([t],this.snapshot.tracks[t.index]?.volume || 1);
-    } else {
-      for(const track of this.snapshot.tracks) {
-        const part=tracks[track.index];
-        if (!part) continue;
-        api.changeTrackVolume([part],track.volume);
-        if(track.solo) api.changeTrackSolo([part],true);
-        if(track.muted) api.changeTrackMute([part],true);
-      }
-    }
+  showTracks(indices: number[]) {
+    const tracks = this.snapshot.tracks.map(track => ({
+      ...track, visible: indices.includes(track.index),
+    }));
+    if (!tracks.some(track => track.visible)) return;
+    this.update({ tracks });
+    this.renderVisibleTracks();
+    this.syncVisibleListeningMode();
   }
 
   setListeningMode(mode: ListeningMode) {

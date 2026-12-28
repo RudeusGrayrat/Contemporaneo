@@ -150,11 +150,10 @@ a {
   overscroll-behavior: contain;
   scroll-padding-block: 8px;
 }
-[data-study="pro"] [data-has-solo="true"] article[data-active="false"] {
+[data-study] [data-has-solo="true"] article[data-active="false"] {
   opacity: 0.62;
-  filter: blur(0.35px);
 }
-[data-study="pro"] #workspace-tracks article {
+[data-study] #workspace-tracks article {
   transition: opacity 0.18s ease, filter 0.18s ease, background-color 0.18s ease;
 }
 .ct-header :is(a, button, .ct-panel):focus-visible {
@@ -168,37 +167,6 @@ a {
 button:enabled,
 summary {
   cursor: pointer;
-}
-[data-study="pro"] .ct-transport button:not([aria-label="Pausar"]):not([aria-label="Reproducir"]) {
-  border-color: #514744;
-  background-color: #302b2a;
-  color: #f4ece8;
-}
-[data-study="pro"] .ct-transport button:not([aria-label="Pausar"]):not([aria-label="Reproducir"]):hover {
-  border-color: #b96845;
-  background-color: #403634;
-}
-[data-study="pro"] .ct-transport button[data-active="true"] {
-  border-color: #cf7953;
-  background-color: #8d3f21;
-  color: #fff8f4;
-}
-[data-study="pro"] .ct-transport summary {
-  list-style: none;
-}
-[data-study="pro"] .ct-transport summary::-webkit-details-marker {
-  display: none;
-}
-[data-study="pro"] .ct-transport summary[data-active="true"] {
-  border-color: #cf7953;
-  background-color: #8d3f21;
-  color: #fff8f4;
-}
-[data-study="pro"] .ct-transport input[type="range"] {
-  accent-color: #df8051;
-}
-[data-study="pro"] .ct-transport > div:nth-child(2) > span {
-  color: #c1b3ac;
 }
 @media (prefers-reduced-motion: no-preference) {
   .ct-nav-link::after {
@@ -240,12 +208,6 @@ summary {
   .ct-header button[aria-expanded="false"]:hover {
     translate: 0 -2px;
     box-shadow: 0 5px 14px #5729111f;
-  }
-  .ct-transport :is(button, summary) svg {
-    transition: transform 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
-  .ct-transport :is(button, summary):hover svg {
-    transform: scale(1.06);
   }
   [data-study="easy"] [aria-label="Guía de instrumentos"],
   [data-study="pro"] [aria-label="Área de partitura"] {
@@ -307,51 +269,14 @@ summary {
   .ct-library form[data-expanded="true"] label:not(:first-child) {
     animation: ct-panel 0.16s ease-out;
   }
-  [data-study="pro"] > header {
-    padding: 8px 12px;
-    gap: 6px;
-  }
-  [data-study="pro"] > header > div:first-child > div:first-child > div p:first-child {
-    display: none;
-  }
-  [data-study="pro"] > header h1 {
-    font-size: 18px;
-  }
-  [data-study="pro"] > header > div:first-child > div:first-child > span {
-    display: none;
-  }
-  [data-study="pro"] .ct-transport {
-    gap: 6px;
-    padding: 8px 10px;
-    border-radius: 20px;
-  }
-  [data-study="pro"] .ct-transport button {
-    min-height: 40px;
-    min-width: 40px;
-  }
-  [data-study="pro"] #workspace-tracks[role="dialog"],
-  [data-study="pro"] #workspace-tools[role="dialog"] {
+  [data-study] #workspace-tracks[role="dialog"],
+  [data-study] #workspace-tools[role="dialog"] {
     animation: ct-panel 0.2s ease-out both;
   }
-  [data-study="pro"] [data-has-solo="true"] article[data-active="false"] {
+  [data-study] [data-has-solo="true"] article[data-active="false"] {
     transition: opacity 0.18s ease, filter 0.18s ease;
-  }
-  [data-study] [aria-label="Vista del reproductor"] {
-    height: 46px;
-  }
-  [data-study] [aria-label="Vista del reproductor"] button {
-    height: 42px;
   }
   [data-study="pro"] .alphatab-score {
     overflow-wrap: normal;
-  }
-}
-@media (max-width: 380px) {
-  [data-study="pro"] [aria-label="Vista del reproductor"] button {
-    padding-inline: 10px;
-  }
-  [data-study="pro"] .ct-transport {
-    width: calc(100% - 12px);
-    padding-inline: 7px;
   }
 }
