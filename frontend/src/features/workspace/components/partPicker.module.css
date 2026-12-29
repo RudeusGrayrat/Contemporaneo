@@ -1,0 +1,54 @@
+.picker {
+  color: #58382a;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.picker .trigger, .picker .menu button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 8px;
+  padding: 0 7px;
+  min-height: 34px;
+  border: 0;
+  font-weight: 600;
+  color: #73412e;
+}
+.trigger span { color: #725b50; font-variant-numeric: tabular-nums; }
+.picker .trigger[aria-expanded="true"], .trigger:hover, .menu button:enabled:hover { background: #f4e7dd; }
+.menu {
+  position: absolute;
+  top: calc(100% - 3px);
+  right: 8px;
+  z-index: 35;
+  padding: 6px 9px;
+  width: min(246px, 100vw - 54px);
+  max-height: min(360px, 100dvh - 175px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px;
+  border: 1px solid #e2d4c8;
+  box-shadow: 0 12px 28px #39211324;
+  background: #fffaf5;
+}
+.entry, .title, .entry label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.entry label {
+  justify-content: flex-start;
+  min-height: 36px;
+  flex: 1;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.entry input { accent-color: #914423; width: 16px; height: 16px; flex: none; }
+.menu button:disabled { opacity: .45; }
+.title { font-weight: 700; border-bottom: 1px solid #ebdfd6; }
+@media (pointer: coarse) {
+  .entry label, .picker .menu button { min-height: 44px; }
+}

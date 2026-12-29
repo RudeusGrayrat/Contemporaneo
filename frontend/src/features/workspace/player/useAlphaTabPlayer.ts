@@ -1,11 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PreciseClockState } from "../stage/scoreTimeline";
 import {
   AlphaTabPlayerController,
   initialPlayerSnapshot,
   type PlayerSnapshot,
 } from "./AlphaTabPlayerController";
+
+const EMPTY_CLOCK: PreciseClockState = {
+  tick: 0,
+  positionMs: 0,
+  durationMs: 0,
+  endTick: 0,
+  tempo: 120,
+  playbackSpeed: 1,
+  transposeSemitones: 0,
+  isPlaying: false,
+  perfTimestamp: 0,
+  seekGeneration: 0,
+};
 
 export function useAlphaTabPlayer(sourceUrl: string, title: string, composer: string) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -30,11 +44,13 @@ export function useAlphaTabPlayer(sourceUrl: string, title: string, composer: st
     };
   }, [sourceUrl, title, composer]);
 
-  return {
-    containerRef,
-    scrollRef,
-    snapshot,
-    actions: {
+  // Referencia 100% estable de por vida para que ningun rAF de Canvas se reinicie en re-renders
+  const getPreciseClock = useCallback((): PreciseClockState => {
+    return controllerRef.current?.getPreciseClock() ?? EMPTY_CLOCK;
+  }, []);
+
+  const actions = useMemo(
+    () => ({
       showTracks: (indices: number[]) => controllerRef.current?.showTracks(indices),
       playPause: () => controllerRef.current?.playPause(),
       stop: () => controllerRef.current?.stop(),
@@ -60,6 +76,15 @@ export function useAlphaTabPlayer(sourceUrl: string, title: string, composer: st
       setTranspose: (semitones: number) => controllerRef.current?.setTranspose(semitones),
       toggleTrackMute: (index: number) => controllerRef.current?.toggleTrackMute(index),
       toggleTrackSolo: (index: number) => controllerRef.current?.toggleTrackSolo(index),
-    },
+    }),
+    [],
+  );
+
+  return {
+    containerRef,
+    scrollRef,
+    snapshot,
+    getPreciseClock,
+    actions,
   };
 }

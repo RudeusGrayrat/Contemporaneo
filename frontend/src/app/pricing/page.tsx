@@ -1,11 +1,15 @@
 "use client";
 
-import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
-import LibraryMusicOutlinedIcon from "@mui/icons-material/LibraryMusicOutlined";
-import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
+import { Cormorant_Garamond } from "next/font/google";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import styles from "./pricing.module.css";
+
+const editorialSerif = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-editorial",
+});
 
 type Plan = {
   id: string;
@@ -27,19 +31,79 @@ type SessionUser = {
 
 type BillingInterval = "month" | "year";
 
-const planSummaries: Record<string, string> = {
-  free: "Explora y escucha.",
-  plus: "Más recursos para tu práctica.",
-  pro: "Herramientas para estudiar y crear.",
+const planBadges: Record<string, string> = {
+  free: "Sin costo",
+  plus: "Más elegido",
+  pro: "Avanzado",
 };
 
-function formatPrice(cents: number, currency: string) {
-  if (cents === 0) return "Gratis";
-  return new Intl.NumberFormat("es-PE", {
-    style: "currency",
-    currency: currency || "USD",
+const planSummaries: Record<string, string> = {
+  free: "Para comenzar a tu propio ritmo.",
+  plus: "Todas las herramientas para tu práctica diaria.",
+  pro: "Herramientas avanzadas para estudiar y crear.",
+};
+
+const featureCopyMap: Record<string, string> = {
+  "Previews publicos": "Previews públicos de partituras",
+  "Reproduccion gratuita": "Reproducción básica y metrónomo",
+  "Descargas gratuitas seleccionadas": "Descargas gratuitas seleccionadas",
+  "Reproduccion premium": "Reproducción premium ilimitada",
+  "Descargas premium": "Descargas completas de partituras",
+  "Comentarios": "Comentarios y notas en comunidad",
+  "Colecciones personales": "Colecciones y favoritos guardados",
+  "Todo Plus": "Todo lo incluido en Plus",
+  "Herramientas avanzadas": "Herramientas avanzadas de estudio",
+  "Solicitudes prioritarias": "Solicitudes prioritarias de obras",
+  "Mayor limite de descargas": "Mayor límite de descargas",
+};
+
+const tierSupplementalFeatures: Record<string, string[]> = {
+  free: ["Acceso a la comunidad musical", "Guardado de obras favoritas"],
+  plus: ["Acceso completo a partituras vivas", "Loops A–B y progreso sincronizado"],
+  pro: ["Prioridad en sesiones y repertorio", "Soporte editorial preferente"],
+};
+
+function normalizeFeatures(tier: string, rawFeatures: string[]): string[] {
+  const mapped = rawFeatures.map((item) => featureCopyMap[item.trim()] ?? item);
+  const extras = tierSupplementalFeatures[tier] ?? [];
+  const combined = [...mapped];
+  for (const extra of extras) {
+    if (!combined.some((existing) => existing.toLowerCase() === extra.toLowerCase())) {
+      combined.push(extra);
+    }
+  }
+  return combined;
+}
+
+function formatEditorialPrice(cents: number, currency: string): string {
+  const code = (currency || "USD").toUpperCase();
+  if (cents <= 0) return `${code} 0`;
+  const amount = cents / 100;
+  const hasDecimals = cents % 100 !== 0;
+  const formattedNumber = new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
     maximumFractionDigits: 2,
-  }).format(cents / 100);
+  }).format(amount);
+  return `${code} ${formattedNumber}`;
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className={styles.checkIcon}
+    >
+      <path
+        d="M3.25 8.5L6.5 11.75L12.75 4.75"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export default function PricingPage() {
@@ -60,7 +124,6 @@ export default function PricingPage() {
         const plansRes = await fetch("/api/memberships/plans", { cache: "no-store" });
         if (!plansRes.ok) throw new Error("No se pudieron cargar los planes.");
         const plansData = await plansRes.json();
-
         if (active) setPlans(plansData.plans ?? []);
       } catch {
         if (active) setLoadError(true);
@@ -91,16 +154,18 @@ export default function PricingPage() {
     (plan) => plan.priceCents === 0 || plan.billingInterval === billingInterval,
   );
 
+  const isCreatorOrAdmin = Boolean(
+    user?.roles?.includes("creator") || user?.roles?.includes("admin"),
+  );
+
   return (
-    <main className={`${styles.page} min-h-svh overflow-x-clip bg-[#fff9f4] px-4 pb-20 pt-20 text-[#201816] sm:px-6 sm:pt-24 lg:px-10`}>
-      <section className="mx-auto max-w-[1180px]">
+    <main className={`${styles.page} ${editorialSerif.variable} px-4 pb-20 pt-24 sm:px-6 sm:pt-28 lg:px-10`}>
+      <section className={styles.shell}>
         <header className={styles.intro}>
           <p className={styles.eyebrow}>Membresías</p>
-          <h1 className="mt-3 font-serif text-[clamp(2.25rem,4.2vw,3.75rem)] font-bold leading-[1.08] tracking-[-0.035em]">
-            Elige cómo quieres estudiar
-          </h1>
-          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#695952] sm:text-base">
-            Más obras, recursos y herramientas para tu música.
+          <h1 className={styles.title}>Elige tu plan de estudio</h1>
+          <p className={styles.subtitle}>
+            Todo lo que necesitas para aprender y disfrutar de la música clásica.
           </p>
 
           <div className={styles.billingWrap}>
@@ -119,36 +184,41 @@ export default function PricingPage() {
                 aria-pressed={billingInterval === "year"}
                 onClick={() => setBillingInterval("year")}
               >
-                Anual <span className={styles.savings}>Ahorra 20%</span>
+                Anual <span className={styles.savingsText}>(Ahorra 20%)</span>
               </button>
             </div>
-            <p className={styles.billingHint} aria-live="polite">
-              {billingInterval === "year" ? "Precio equivalente por mes; pago anual." : "Pago mes a mes."}
-            </p>
           </div>
         </header>
 
         {loading ? (
-          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5" aria-label="Cargando planes">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-[410px] animate-pulse rounded-2xl border border-[#ead8ca] bg-white/75" />
+          <div className={styles.grid} aria-label="Cargando planes">
+            {[1, 2, 3].map((item) => (
+              <div key={item} className={styles.skeletonCard} />
             ))}
           </div>
         ) : loadError ? (
           <div className={styles.emptyState} role="status">
-            <p>No pudimos cargar los planes.</p>
-            <button type="button" onClick={() => setRetry((value) => value + 1)}>
+            <p>No pudimos cargar los planes de estudio en este momento.</p>
+            <button
+              type="button"
+              className={styles.retryBtn}
+              onClick={() => setRetry((value) => value + 1)}
+            >
               Intentar de nuevo
             </button>
           </div>
         ) : visiblePlans.length ? (
-          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-stretch lg:gap-5">
+          <div className={styles.grid}>
             {visiblePlans.map((plan) => {
               const isHighlighted = plan.tier === "plus";
               const isAnnual = plan.billingInterval === "year" && plan.priceCents > 0;
               const isCurrent =
                 Boolean(user) && currentTier === plan.tier && (!isAnnual || plan.priceCents === 0);
-              const shownPrice = isAnnual ? Math.round(plan.priceCents / 12) : plan.priceCents;
+              const monthlyEquivalentCents = isAnnual
+                ? Math.round(plan.priceCents / 12)
+                : plan.priceCents;
+              const badgeText = planBadges[plan.tier] ?? plan.name;
+              const features = normalizeFeatures(plan.tier, plan.features);
 
               return (
                 <article
@@ -156,45 +226,36 @@ export default function PricingPage() {
                   className={`${styles.planCard} ${isHighlighted ? styles.featured : ""}`}
                   data-featured={isHighlighted}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={isHighlighted ? styles.featuredLabel : styles.planLabel}>
-                      {isHighlighted ? "Más elegido" : plan.tier === "free" ? "Sin costo" : plan.name}
+                  <div className={styles.badgeRow}>
+                    <span className={isHighlighted ? styles.featuredBadge : styles.planBadge}>
+                      {badgeText}
                     </span>
-                    {isCurrent ? <span className={styles.currentPlan}>Tu plan</span> : null}
+                    {isCurrent ? <span className={styles.currentBadge}>Tu plan</span> : null}
                   </div>
 
-                  <h2 className="mt-5 font-serif text-3xl font-bold">{plan.name}</h2>
-                  <p className={`${styles.planSummary} ${isHighlighted ? styles.featuredText : ""}`}>
-                    {planSummaries[plan.tier] ?? plan.description}
-                  </p>
+                  <h2 className={styles.planName}>{plan.name}</h2>
 
-                  <div className={`${styles.priceBlock} ${isHighlighted ? styles.featuredText : ""}`} aria-live="polite">
-                    <div className="flex flex-wrap items-baseline gap-1.5">
-                      <strong className="font-serif text-[clamp(1.75rem,7vw,2.2rem)] font-bold tabular-nums [overflow-wrap:anywhere]">
-                        {formatPrice(shownPrice, plan.currency)}
+                  <div className={styles.priceBlock} aria-live="polite">
+                    <div className={styles.priceLine}>
+                      <strong className={styles.priceValue}>
+                        {formatEditorialPrice(monthlyEquivalentCents, plan.currency)}
                       </strong>
-                      {plan.priceCents > 0 ? <span className="text-sm">/ mes</span> : null}
+                      <span className={styles.pricePeriod}>/ mes</span>
                     </div>
-                    {isAnnual ? (
-                      <p className={styles.annualTotal}>
-                        {formatPrice(plan.priceCents, plan.currency)} al año
+                    {billingInterval === "year" ? (
+                      <p className={styles.annualNote}>
+                        {isAnnual
+                          ? `Facturación anual de ${formatEditorialPrice(plan.priceCents, plan.currency)}`
+                          : "Acceso gratuito todo el año"}
                       </p>
                     ) : null}
                   </div>
 
-                  <ul className={`${styles.features} ${isHighlighted ? styles.featuredText : ""}`}>
-                    {plan.features.map((feature) => (
-                      <li key={feature}>
-                        <CheckCircleOutlineRoundedIcon
-                          fontSize="small"
-                          className={isHighlighted ? "mt-0.5 shrink-0 text-[#f0b99b]" : "mt-0.5 shrink-0 text-[#8d3f21]"}
-                        />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <p className={styles.planSummary}>
+                    {planSummaries[plan.tier] ?? plan.description}
+                  </p>
 
-                  <div className="mt-auto pt-7">
+                  <div className={styles.ctaWrap}>
                     {plan.priceCents === 0 && isCurrent ? (
                       <Link href="/biblioteca" className={`${styles.cta} ${styles.outlineCta}`}>
                         Ir a mi biblioteca
@@ -202,7 +263,7 @@ export default function PricingPage() {
                     ) : plan.priceCents === 0 ? (
                       <Link
                         href={user ? "/biblioteca" : "/registro"}
-                        className={`${styles.cta} ${isHighlighted ? styles.featuredCta : styles.outlineCta}`}
+                        className={`${styles.cta} ${styles.outlineCta}`}
                       >
                         Empezar gratis
                       </Link>
@@ -219,6 +280,15 @@ export default function PricingPage() {
                       </Link>
                     )}
                   </div>
+
+                  <ul className={styles.features}>
+                    {features.map((feature) => (
+                      <li key={feature} className={styles.featureItem}>
+                        <CheckIcon />
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </article>
               );
             })}
@@ -229,33 +299,28 @@ export default function PricingPage() {
           </div>
         )}
 
-        <section id="creador" className={styles.creatorCard}>
-          <span className={styles.creatorIcon} aria-hidden="true">
-            <LibraryMusicOutlinedIcon />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className={styles.creatorEyebrow}>Modo creador</p>
-            <h2 className="mt-1 font-serif text-2xl font-bold text-[#201816]">
-              Comparte tu música
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#5f514c]">
-              Publicar obras no requiere una membresía. Solicita acceso al estudio para creadores.
-            </p>
+        <p className={styles.trustRow}>
+          <span>Cancela cuando quieras</span>
+          <span className={styles.trustDot} aria-hidden="true">•</span>
+          <span>Acceso inmediato al repertorio</span>
+          <span className={styles.trustDot} aria-hidden="true">•</span>
+          <span>Entorno de prueba sin cargos reales</span>
+        </p>
+
+        <section id="creador" className={styles.creatorStrip} aria-label="Programa para creadores">
+          <div className={styles.creatorCopy}>
+            <span className={styles.creatorTag}>Modo creador</span>
+            <span>
+              Publicar tus obras y arreglos en Contemporáneo no requiere pagar una membresía.
+            </span>
           </div>
           <Link
-            href={user?.roles?.includes("creator") || user?.roles?.includes("admin") ? "/studio" : user ? "/mi-cuenta" : "/registro"}
-            className={styles.creatorCta}
+            href={isCreatorOrAdmin ? "/studio" : user ? "/mi-cuenta" : "/registro"}
+            className={styles.creatorLink}
           >
-            {user?.roles?.includes("creator") || user?.roles?.includes("admin")
-              ? "Abrir estudio"
-              : "Conocer el modo creador"}
+            {isCreatorOrAdmin ? "Abrir Creator Studio →" : "Solicitar acceso de creador →"}
           </Link>
         </section>
-
-        <p className={styles.paymentNote}>
-          <ShieldOutlinedIcon sx={{ fontSize: 16 }} aria-hidden="true" />
-          Precios en USD · Pagos de prueba, sin cargos ni activación.
-        </p>
       </section>
     </main>
   );

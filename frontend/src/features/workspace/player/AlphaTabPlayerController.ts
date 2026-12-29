@@ -1,4 +1,9 @@
 import type { AlphaTabApi } from "@coderline/alphatab";
+import {
+  compileScoreTimelines,
+  type PreciseClockState,
+  type TrackTimeline,
+} from "../stage/scoreTimeline";
 
 const soundFontUrl =
   process.env.NEXT_PUBLIC_ALPHATAB_SOUNDFONT_URL?.trim() ||
@@ -73,6 +78,7 @@ export type PlayerSnapshot = {
   beatsPerBar: number;
   beatDenominator: number;
   sections: ScoreSection[];
+  timelines: TrackTimeline[];
   activeNotes: ActiveVisualNote[];
   detectedChord: string | null;
   tracks: PlayerTrack[];
@@ -115,6 +121,7 @@ export const initialPlayerSnapshot: PlayerSnapshot = {
   beatsPerBar: 4,
   beatDenominator: 4,
   sections: [],
+  timelines: [],
   activeNotes: [],
   detectedChord: null,
   tracks: [],
@@ -150,6 +157,35 @@ export class AlphaTabPlayerController {
   private pendingAction: "pause" | "stop" | "restart" | null = null;
   private soloRestore: { tracks: Array<{ index: number; muted: boolean; solo: boolean }>; mode: ListeningMode } | null = null;
   private lastTrackVolumes = new Map<number, number>();
+  private lastPositionEmitPerf = 0;
+  private lastEventTick = 0;
+  private clockState: PreciseClockState = {
+    tick: 0,
+    positionMs: 0,
+    durationMs: 0,
+    endTick: 0,
+    tempo: 120,
+    playbackSpeed: 1,
+    transposeSemitones: 0,
+    isPlaying: false,
+    perfTimestamp: 0,
+    seekGeneration: 0,
+  };
+
+  getPreciseClock(): PreciseClockState {
+    return { ...this.clockState };
+  }
+
+  private bumpClock(patch: Partial<PreciseClockState>, incrementSeek = false) {
+    this.clockState = {
+      ...this.clockState,
+      ...patch,
+      perfTimestamp: typeof performance !== "undefined" ? performance.now() : 0,
+      seekGeneration: incrementSeek
+        ? this.clockState.seekGeneration + 1
+        : this.clockState.seekGeneration,
+    };
+  }
 
   subscribe(listener: Listener) {
     this.listeners.add(listener);
@@ -263,24 +299,37 @@ export class AlphaTabPlayerController {
         });
         score.title = presentation.title;
         score.music = presentation.composer;
+        const tracks: PlayerTrack[] = score.tracks.map((track, index) => ({
+          index,
+          name: track.name?.replace(/\s+/g," ").trim() || "Parte " + (index + 1),
+          program: track.playbackInfo.program,
+          range: ranges[index],
+          tuning: [...(track.staves[0]?.tuning ?? [])].sort((a,b)=>b-a),
+          instrument: this.resolveInstrumentFamily(track.playbackInfo.program),
+          visible: true,
+          muted: false,
+          solo: false,
+          volume: 1,
+          supportsTablature: track.staves.some((staff) => staff.isStringed),
+        }));
+        const timelines = compileScoreTimelines(score, tracks, temposByBar);
+        this.lastEventTick = 0;
+        this.bumpClock(
+          {
+            tick: 0,
+            positionMs: 0,
+            tempo: score.tempo,
+            isPlaying: false,
+          },
+          true,
+        );
         this.update({
           phase: "ready",
           tempo: score.tempo,
           sections,
+          timelines,
           credits: credits[0] ? credits.filter(Boolean) : [],
-          tracks: score.tracks.map((track, index) => ({
-            index,
-            name: track.name?.replace(/\s+/g," ").trim() || "Parte " + (index + 1),
-            program: track.playbackInfo.program,
-            range: ranges[index],
-            tuning: [...(track.staves[0]?.tuning ?? [])].sort((a,b)=>b-a),
-            instrument: this.resolveInstrumentFamily(track.playbackInfo.program),
-            visible: true,
-            muted: false,
-            solo: false,
-            volume: 1,
-            supportsTablature: track.staves.some((staff) => staff.isStringed),
-          })),
+          tracks,
         });
 
         queueMicrotask(() => {
@@ -334,16 +383,48 @@ export class AlphaTabPlayerController {
         }
         return {...pulse, activeNotes, detectedChord: detectSimpleChord(activeNotes.map(n=>n.midi))};
       };
-      api.playerReady.on(() => this.update({isPlayerReady:true, soundFontProgress:1, ...syncGuide(api.tickPosition)}));
-      api.playerStateChanged.on(event => this.update({ isPlaying: event.state === 1 }));
+      api.playerReady.on(() => {
+        this.bumpClock({ tick: api.tickPosition, tempo: this.snapshot.tempo });
+        this.update({isPlayerReady:true, soundFontProgress:1, ...syncGuide(api.tickPosition)});
+      });
+      api.playerStateChanged.on(event => {
+        const isPlaying = event.state === 1;
+        this.bumpClock({ isPlaying });
+        this.update({ isPlaying });
+      });
       api.playerPositionChanged.on((event) => {
-        this.update({
-          ...syncGuide(event.currentTick),
-          positionMs: event.currentTime,
-          durationMs: event.endTime,
-          currentTick: event.currentTick,
-          endTick: event.endTick,
-        });
+        const jumpedBack = event.currentTick + 120 < this.lastEventTick;
+        this.lastEventTick = event.currentTick;
+        const guidePatch = syncGuide(event.currentTick);
+        this.bumpClock(
+          {
+            tick: event.currentTick,
+            positionMs: event.currentTime,
+            durationMs: event.endTime,
+            endTick: event.endTick,
+            tempo: guidePatch.tempo ?? this.clockState.tempo,
+          },
+          jumpedBack,
+        );
+        const nowPerf = typeof performance !== "undefined" ? performance.now() : 0;
+        const measureChanged =
+          guidePatch.currentMeasure !== undefined &&
+          guidePatch.currentMeasure !== this.snapshot.currentMeasure;
+        const beatChanged =
+          guidePatch.beat !== undefined && guidePatch.beat !== this.snapshot.beat;
+        const notesChanged = guidePatch.activeNotes !== undefined;
+        const intervalElapsed = nowPerf - this.lastPositionEmitPerf >= 120;
+
+        if (measureChanged || beatChanged || notesChanged || jumpedBack || intervalElapsed) {
+          this.lastPositionEmitPerf = nowPerf;
+          this.update({
+            ...guidePatch,
+            positionMs: event.currentTime,
+            durationMs: event.endTime,
+            currentTick: event.currentTick,
+            endTick: event.endTick,
+          });
+        }
       });
       api.playbackRangeChanged.on((event) => {
         const range = event.playbackRange;
@@ -421,22 +502,41 @@ export class AlphaTabPlayerController {
     }
     this.api.stop();
     this.api.timePosition = 0;
+    this.lastEventTick = 0;
+    this.bumpClock({ tick: 0, positionMs: 0, isPlaying: false }, true);
+    this.lastPositionEmitPerf = typeof performance !== "undefined" ? performance.now() : 0;
+    this.update({ currentTick: 0, positionMs: 0, currentMeasure: 1, beat: 1 });
   }
 
   seek(positionMs: number) {
     if (!this.api || !Number.isFinite(positionMs)) return;
-    this.api.timePosition = Math.max(0, Math.min(positionMs, this.snapshot.durationMs));
+    const clamped = Math.max(0, Math.min(positionMs, this.snapshot.durationMs));
+    this.api.timePosition = clamped;
+    const approxTick =
+      this.snapshot.durationMs > 0
+        ? (clamped / this.snapshot.durationMs) * this.snapshot.endTick
+        : 0;
+    this.lastEventTick = approxTick;
+    this.bumpClock({ tick: approxTick, positionMs: clamped }, true);
+    this.lastPositionEmitPerf = typeof performance !== "undefined" ? performance.now() : 0;
+    this.update({ positionMs: clamped, currentTick: Math.round(approxTick) });
   }
 
   seekToTick(tick: number) {
     if (!this.api || !Number.isFinite(tick)) return;
-    this.api.tickPosition = Math.max(0, Math.min(Math.round(tick), this.snapshot.endTick));
+    const clamped = Math.max(0, Math.min(Math.round(tick), this.snapshot.endTick));
+    this.api.tickPosition = clamped;
+    this.lastEventTick = clamped;
+    this.bumpClock({ tick: clamped }, true);
+    this.lastPositionEmitPerf = typeof performance !== "undefined" ? performance.now() : 0;
+    this.update({ currentTick: clamped });
   }
 
   setPlaybackSpeed(speed: number) {
     if (!this.api) return;
     const nextSpeed = Math.max(0.5, Math.min(speed, 1.5));
     this.api.playbackSpeed = nextSpeed;
+    this.bumpClock({ playbackSpeed: nextSpeed });
     this.update({ playbackSpeed: nextSpeed });
   }
 
@@ -452,11 +552,14 @@ export class AlphaTabPlayerController {
     this.api.playbackRange = { startTick, endTick };
     this.api.isLooping = true;
     this.api.tickPosition = startTick;
+    this.lastEventTick = startTick;
+    this.bumpClock({ tick: startTick }, true);
     this.update({
       looping: true,
       loopRangeSelected: true,
       loopStartTick: startTick,
       loopEndTick: endTick,
+      currentTick: startTick,
     });
   }
 
@@ -609,6 +712,7 @@ export class AlphaTabPlayerController {
     if (!api?.score) return;
     const nextValue = Math.max(-12, Math.min(Math.round(semitones), 12));
     api.changeTrackTranspositionPitch(api.score.tracks, nextValue);
+    this.bumpClock({ transposeSemitones: nextValue });
     this.update({ transposeSemitones: nextValue });
   }
 

@@ -11,7 +11,8 @@ import type {
   PlayerSnapshot,
   PlayerTrack as Track,
 } from "../player/AlphaTabPlayerController";
-import { captions, clean, family, type Kind } from "./instrumentFamily";
+import PartPicker, { partName } from "./PartPicker";
+import { captions, family, type Kind } from "./instrumentFamily";
 import styles from "./guide.module.css";
 
 const names = [
@@ -622,28 +623,12 @@ export default function BeginnerVisualGuide({
   } = snapshot;
   const [video, setVideo] = useState(false);
   const selected = tracks.filter(track => track.visible);
-  const flute = tracks.find(track => family(track) === "flute");
-  const violin = tracks.find(track => family(track) === "violin");
-  const duo = flute && violin ? [flute, violin] : tracks.slice(0, 2);
   const grouped = useMemo(
     () =>
       tracks.map((t) => activeNotes.filter((n) => n.trackIndex === t.index)),
     [tracks, activeNotes],
   );
-  const displayNames = useMemo(
-    () =>
-      tracks.map((t, i) => {
-        const name = t.name
-          .replace(/^Violin\b/, "Violín")
-          .replace("Guitarra clasica", "Guitarra clásica")
-          .replace("Clarinete en Si bemol", "Clarinete en Si♭");
-        const matches = tracks.filter((a) => clean(a.name) === clean(t.name));
-        return matches.length > 1
-          ? name + " " + (matches.findIndex((a) => a.index === i) + 1)
-          : name;
-      }),
-    [tracks],
-  );
+  const displayNames = useMemo(() => tracks.map(track => partName(track, tracks)), [tracks]);
   return (
     <section className={styles.guide} aria-label="Guía de instrumentos">
       <div className={styles.row}>
@@ -656,14 +641,10 @@ export default function BeginnerVisualGuide({
         {snapshot.detectedChord && <b className={styles.chord} title="Acorde actual">{snapshot.detectedChord}</b>}
         <span className={styles.status}>
           {snapshot.phase === "error" ? "Error de reproducción" : loading || !isPlayerReady ? "Preparando audio…" :
-            isPlaying ? "Reproduciendo" : snapshot.positionMs > 0 ? "En pausa" : selected.length + " de " + tracks.length + " instrumentos"}
+            isPlaying ? "Reproduciendo" : snapshot.positionMs > 0 ? "En pausa" : ""}
         </span>
         <div className={styles.actions}>
-          {tracks.length > 2 && (
-            <button type="button" onClick={() => onSelect((selected.length === tracks.length ? duo : tracks).map(track => track.index))}>
-              {selected.length === tracks.length ? "Ver dúo" : "Ver todos"}
-            </button>
-          )}
+          <PartPicker tracks={tracks} onSelect={onSelect} />
           {youtubeUrl && (
             <button type="button" aria-pressed={video} onClick={() => setVideo(!video)}>Video guía</button>
           )}

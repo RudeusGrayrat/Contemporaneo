@@ -30,7 +30,12 @@ import type { PlaybackManifest } from "../types";
 import BeginnerVisualGuide from "./BeginnerVisualGuide";
 import InstrumentIcon from "./InstrumentIcon";
 import { family } from "./instrumentFamily";
+import ZoomInRoundedIcon from "@mui/icons-material/ZoomInRounded";
+import ZoomOutRoundedIcon from "@mui/icons-material/ZoomOutRounded";
+import { initialPlayerSnapshot } from "../player/AlphaTabPlayerController";
+import PartPicker from "./PartPicker";
 import PlaybackBar from "./PlaybackBar";
+import InteractiveStage from "../stage/InteractiveStage";
 import styles from "./workspace.module.css";
 import StudyPanel from "./StudyPanel";
 
@@ -148,7 +153,7 @@ function WorkspacePlayer({
   editionLoading: boolean;
   onEditionChange: (editionId: string) => void;
 }) {
-  const { containerRef, scrollRef, snapshot, actions } = useAlphaTabPlayer(
+  const { containerRef, scrollRef, snapshot, getPreciseClock, actions } = useAlphaTabPlayer(
     manifest.source.url,
     manifest.work.title,
     manifest.work.composer,
@@ -159,24 +164,48 @@ function WorkspacePlayer({
     return manifest.viewer.experienceLevel === "professional" ? "pro" : "easy";
   });
   const router = useRouter();
-  const [tracksPanelOpen, setTracksPanelOpen] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
-  const [toolsPanelOpen, setToolsPanelOpen] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches);
+  const [tracksPanelOpen, setTracksPanelOpen] = useState(
+    () => playerMode === "pro" && typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
+  );
+  const [toolsPanelOpen, setToolsPanelOpen] = useState(
+    () => playerMode === "pro" && typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches,
+  );
   const [compactWorkspace, setCompactWorkspace] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches);
   const [mobilePanel, setMobilePanel] = useState<"tracks" | "tools">("tracks");
   const [focusMode, setFocusMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const playPauseRef = useRef(actions.playPause);
   const wasFullscreen = useRef(false);
   const exitButtonRef = useRef<HTMLButtonElement>(null);
   const panelToggleButton = useRef<HTMLButtonElement>(null);
   const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    playPauseRef.current = actions.playPause;
+  }, [actions.playPause]);
+
+  useEffect(() => {
+    function togglePlayback(event: KeyboardEvent) {
+      if (event.code !== "Space" || event.repeat || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target;
+      if (target instanceof Element && target.closest(
+        "button, a[href], input, select, textarea, summary, [role='button'], [role='switch'], [role='slider'], [contenteditable]:not([contenteditable='false'])",
+      )) return;
+      event.preventDefault();
+      playPauseRef.current();
+    }
+
+    document.addEventListener("keydown", togglePlayback);
+    return () => document.removeEventListener("keydown", togglePlayback);
+  }, []);
+
+  useEffect(() => {
     const compactMedia = window.matchMedia("(max-width: 1023px)");
     const wideMedia = window.matchMedia("(min-width: 1280px)");
     const syncPanels = () => {
       setCompactWorkspace(compactMedia.matches);
-      if (compactMedia.matches) {
+      if (compactMedia.matches || playerMode === "easy") {
         setTracksPanelOpen(false);
         setToolsPanelOpen(false);
       } else {
@@ -191,7 +220,7 @@ function WorkspacePlayer({
       compactMedia.removeEventListener("change", syncPanels);
       wideMedia.removeEventListener("change", syncPanels);
     };
-  }, []);
+  }, [playerMode]);
 
   useEffect(() => {
     if (!compactWorkspace || (!tracksPanelOpen && !toolsPanelOpen)) return;
@@ -257,20 +286,7 @@ function WorkspacePlayer({
     router.push("/pago?tipo=work&item="+encodeURIComponent(manifest.work.slug));
   }
 
-  const viewMode =
-    snapshot.tracks.length > 0 && visibleTracks.length === snapshot.tracks.length
-      ? "all"
-      : visibleTracks.length === 1
-        ? "single"
-        : "custom";
   const activeSectionId = [...snapshot.sections].reverse().find((section) => section.measure <= snapshot.currentMeasure)?.id;
-
-  const selectViewMode = (value: string) => {
-    if (value === "all") actions.showAllTracks();
-    if (value === "single" && snapshot.tracks.length) {
-      actions.showOnlyTrack(visibleTracks[0]?.index ?? snapshot.tracks[0].index);
-    }
-  };
 
   const selectMobilePanel = (panel: "tracks" | "tools") => {
     setMobilePanel(panel);
@@ -396,13 +412,25 @@ function WorkspacePlayer({
 
         {playerMode === "easy" && (
           <div className={stageClass}>
-            <BeginnerVisualGuide
+            <InteractiveStage
               key={manifest.edition.id}
               snapshot={snapshot}
-              exitButton={exitButton}
+              getPreciseClock={getPreciseClock}
               youtubeUrl={manifest.work.youtubeUrl}
-              loading={editionLoading}
-              onSelect={actions.showTracks}
+              exitButton={exitButton}
+              onSeekTick={actions.seekToTick}
+              onToggleMute={actions.toggleTrackMute}
+              onPlayIfPaused={() => {
+                if (!snapshot.isPlaying) actions.playPause();
+              }}
+              ensembleFallback={
+                <BeginnerVisualGuide
+                  snapshot={snapshot}
+                  youtubeUrl={manifest.work.youtubeUrl}
+                  loading={editionLoading}
+                  onSelect={actions.showTracks}
+                />
+              }
             />
           {manifest.limitation ? (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#e5cbb8] bg-[#fff6ef] px-4 py-2 text-xs text-[#5f3a28] sm:px-6">
@@ -428,25 +456,19 @@ function WorkspacePlayer({
         )}
 
         <section aria-hidden={playerMode === "easy"} inert={playerMode === "easy"} aria-label="Área de partitura" className={stageClass + " " + (playerMode === "easy" ? "pointer-events-none fixed left-0 top-0 -z-10 h-[720px] w-[1000px] opacity-0" : isFullscreen ? "relative h-full w-full" : "")}>
-          <div className="flex min-h-11 shrink-0 items-center justify-between border-b border-[#e4d9d1] bg-[#fffdfb] px-2 sm:px-3">
-            {isFullscreen && playerMode === "pro" ? <div className={styles.zoom}>
-              <button type="button" aria-label="Reducir zoom" onClick={() => actions.setZoom(snapshot.zoom - .05)}><RemoveRoundedIcon fontSize="small" /></button>
-              {Math.round(snapshot.zoom * 100)} %
-              <button type="button" aria-label="Aumentar zoom" onClick={() => actions.setZoom(snapshot.zoom + .05)}><AddRoundedIcon fontSize="small" /></button>
-            </div> : <div className="flex h-11 items-center gap-1">
+          <div className={styles.scoreHeader}>
+            {!isFullscreen && <div className="flex h-11 items-center gap-1">
               {(["score", "tab", "score-tab"] as NotationMode[]).map((mode) => {
                 const labels: Record<NotationMode, string> = {
                   score: "Pentagrama",
                   tab: "Tablatura",
                   "score-tab": "Ambos",
                 };
-                const disabled = mode !== "score" && !hasTablature;
+                if (mode !== "score" && !hasTablature) return null;
                 return (
                   <button
                     key={mode}
                     type="button"
-                    disabled={disabled}
-                    title={disabled ? "Esta obra no incluye tablatura" : undefined}
                     aria-pressed={snapshot.notationMode === mode}
                     onClick={() => actions.setNotationMode(mode)}
                     className={
@@ -461,13 +483,24 @@ function WorkspacePlayer({
                 );
               })}
             </div>}
-            <div className="hidden items-center gap-3 text-xs text-[#79675e] sm:flex">
-              {visibleTracks.length} de {snapshot.tracks.length} partes
+            <div className={styles.scoreActions}>
+              <div className={styles.zoom} role="group" aria-label="Zoom de la partitura">
+                <button type="button" aria-label="Alejar partitura" disabled={snapshot.zoom <= .55} onClick={() => actions.setZoom(snapshot.zoom - .05)}>
+                  <ZoomOutRoundedIcon fontSize="small" />
+                </button>
+                <button type="button" aria-label="Restablecer zoom" onClick={() => actions.setZoom(initialPlayerSnapshot.zoom)}>
+                  {Math.round(snapshot.zoom * 100)} %
+                </button>
+                <button type="button" aria-label="Acercar partitura" disabled={snapshot.zoom >= 1.3} onClick={() => actions.setZoom(snapshot.zoom + .05)}>
+                  <ZoomInRoundedIcon fontSize="small" />
+                </button>
+              </div>
+              <PartPicker tracks={snapshot.tracks} onSelect={actions.showTracks} />
+              {playerMode === "pro" && exitButton}
             </div>
-            {playerMode === "pro" && exitButton}
           </div>
 
-          <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto bg-[#f6efe6] p-1.5 sm:p-3">
+          <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto bg-[#f6efe6] p-1.5 scroll-pb-28 after:block after:h-28 sm:p-3">
             {snapshot.phase === "loading" || editionLoading ? (
               <div className="absolute inset-x-0 top-0 z-20 h-1 overflow-hidden bg-[#ead8ca]">
                 <div className="h-full w-1/2 animate-pulse bg-[#8d3f21]" />
@@ -540,11 +573,6 @@ function WorkspacePlayer({
                   <input aria-label="Tamaño de notas" type="range" min="0.55" max="1.3" step="0.05" value={snapshot.zoom} onChange={event => actions.setZoom(Number(event.target.value))} />
                 </label>
               </>}
-              <ControlSelect label="Partes visibles" value={viewMode} onChange={selectViewMode}>
-                <option value="all">Todas las partes</option>
-                <option value="single">Una parte</option>
-                <option value="custom" disabled>Selección manual</option>
-              </ControlSelect>
               <ControlSelect label="Escuchar" value={snapshot.listeningMode} onChange={value => actions.setListeningMode(value as "all" | "visible" | "custom")}>
                 <option value="all">Todos los instrumentos</option>
                 <option value="visible">Solo partes visibles</option>
@@ -614,9 +642,8 @@ function WorkspacePlayer({
             </details> : null}
           </div>
         </aside>
+        <PlaybackBar snapshot={snapshot} actions={actions} manifest={manifest} />
       </div>
-
-      <PlaybackBar snapshot={snapshot} actions={actions} manifest={manifest} />
 
     </div>
   );

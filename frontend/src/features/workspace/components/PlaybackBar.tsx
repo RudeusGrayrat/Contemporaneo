@@ -1,5 +1,8 @@
 import Image from "next/image";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import KeyboardArrowUpRoundedIcon from "@mui/icons-material/KeyboardArrowUpRounded";
+import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
+import PushPinRoundedIcon from "@mui/icons-material/PushPinRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import RemoveRoundedIcon from "@mui/icons-material/RemoveRounded";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
@@ -27,6 +30,7 @@ type Props = Pick<ReturnType<typeof useAlphaTabPlayer>, "snapshot" | "actions"> 
 };
 
 type Panel = "tempo" | "volume";
+const pinKey = "contemporaneo.player.pinned";
 
 function SoundControl({ name, label, active, open, onOpen, onToggle, icon, children }: {
   name: Panel;
@@ -105,6 +109,49 @@ function SoundControl({ name, label, active, open, onOpen, onToggle, icon, child
 
 export default function PlaybackBar({ manifest, snapshot, actions }: Props) {
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [compact, setCompact] = useState(false);
+  const [pinned, setPinned] = useState(() => {
+    try { return window.localStorage.getItem(pinKey) === "true"; }
+    catch { return false; }
+  });
+  const bar = useRef<HTMLElement>(null);
+  const play = useRef<HTMLButtonElement>(null);
+  const idle = useRef<number | undefined>(undefined);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const cancelExpand = useCallback(() => {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = undefined;
+  }, []);
+  useEffect(() => cancelExpand, [cancelExpand]);
+  const cancelIdle = useCallback(() => window.clearTimeout(idle.current), []);
+  const scheduleIdle = useCallback(() => {
+    cancelIdle();
+    if (pinned || compact || panel) return;
+    idle.current = window.setTimeout(() => {
+      if (!bar.current?.querySelector(":focus-visible, [aria-expanded=true]")) setCompact(true);
+    }, 3000);
+  }, [cancelIdle, compact, panel, pinned]);
+
+  function togglePin() {
+    cancelIdle();
+    setPinned(!pinned);
+    try { window.localStorage.setItem(pinKey, String(!pinned)); }
+    catch { /* La preferencia sigue activa aunque el navegador bloquee el almacenamiento. */ }
+  }
+
+  useEffect(() => {
+    if (pinned || compact || panel) return;
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Node && !bar.current?.contains(event.target)) setCompact(true);
+    }
+    if (!bar.current?.matches(":hover")) scheduleIdle();
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      cancelIdle();
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, [cancelIdle, compact, panel, pinned, scheduleIdle]);
+
   const lastVolume = useRef(1);
   const muted = snapshot.masterVolume === 0;
   const percent = Math.round(snapshot.masterVolume * 100);
@@ -129,7 +176,41 @@ export default function PlaybackBar({ manifest, snapshot, actions }: Props) {
   );
 
   return (
-    <section aria-label="Controles de reproducción" className={styles.bar}>
+    <div className={styles.dock} data-pinned={pinned}>
+    <section ref={bar} aria-label="Controles de reproducción" className={styles.bar} data-compact={compact}
+      onPointerEnter={event => { if (event.pointerType === "mouse") cancelIdle(); }}
+      onPointerMove={event => {
+        if (compact && event.pointerType === "mouse" && !event.buttons && hoverTimer.current === undefined) {
+          hoverTimer.current = window.setTimeout(() => {
+            hoverTimer.current = undefined;
+            setCompact(false);
+          }, 200);
+        }
+      }}
+      onPointerDown={cancelExpand}
+      onPointerLeave={event => {
+        cancelExpand();
+        if (event.pointerType === "mouse") scheduleIdle();
+      }}
+      onPointerUp={event => { if (event.pointerType !== "mouse") scheduleIdle(); }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) scheduleIdle();
+      }}
+      onKeyDown={event => {
+        if (event.key === "Escape" && !compact && !pinned) {
+          event.stopPropagation();
+          setCompact(true);
+          play.current?.focus();
+        }
+      }}
+    >
+      {compact && <>
+        <span className={styles.time}>{formatTime(positionMs)}</span>
+        <button type="button" className={styles.expand} aria-label="Mostrar reproductor"
+          onClick={() => { cancelExpand(); setCompact(false); play.current?.focus(); }}>
+          <KeyboardArrowUpRoundedIcon />
+        </button>
+      </>}
       <div className={styles.work}>
         <Image src={cover} width={52} height={52} alt="" />
         <div>
@@ -140,7 +221,7 @@ export default function PlaybackBar({ manifest, snapshot, actions }: Props) {
       <div className={styles.controls}>
         <button type="button" aria-label="Volver al inicio" title="Volver al inicio" disabled={!ready} onClick={actions.restart}><SkipPreviousRoundedIcon /></button>
         <button type="button" className={styles.jump} aria-label="Retroceder 5 segundos" title="Retroceder 5 segundos" disabled={!ready} onClick={() => actions.seek(positionMs - 5000)}><Replay5RoundedIcon /></button>
-        <button type="button" className={styles.play} aria-label={isPlaying ? "Pausar" : "Reproducir"} disabled={!ready} onClick={actions.playPause}>
+        <button ref={play} type="button" className={styles.play} aria-label={isPlaying ? "Pausar" : "Reproducir"} disabled={!ready} onClick={actions.playPause}>
           {isPlaying ? <PauseRoundedIcon /> : <PlayArrowRoundedIcon />}
         </button>
         <button type="button" className={styles.jump} aria-label="Avanzar 5 segundos" title="Avanzar 5 segundos" disabled={!ready} onClick={() => actions.seek(positionMs + 5000)}><Forward5RoundedIcon /></button>
@@ -194,6 +275,11 @@ export default function PlaybackBar({ manifest, snapshot, actions }: Props) {
             value={snapshot.masterVolume} onChange={event => actions.setMasterVolume(Number(event.target.value))} />
         </div>
       </SoundControl>
+      {!compact && <button type="button" className={styles.pin} aria-pressed={pinned}
+        aria-label={pinned ? "Desfijar reproductor" : "Fijar reproductor"} onClick={togglePin}>
+        {pinned ? <PushPinRoundedIcon fontSize="small" /> : <PushPinOutlinedIcon fontSize="small" />}
+      </button>}
     </section>
+    </div>
   );
 }
