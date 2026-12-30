@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Kind } from "../components/instrumentFamily";
+import { queryNotesInTickWindow } from "./scoreTimeline";
 import type { MeasureSummary, PreciseClockState, TrackTimeline } from "./scoreTimeline";
-import { createVisualClock } from "./visualClock";
+import { observeStage } from "./visualClock";
 
 // Mapa de escalon diatonico dentro de la octava: C=0, D=1, E=2, F=3, G=4, A=5, B=6
 const DIATONIC_STEP = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
@@ -17,6 +18,7 @@ function diatonicIndex(midi: number): number {
 
 export default function MiniStaffStrip({
   timeline,
+  pro,
   kind,
   currentMeasure,
   currentTick,
@@ -26,6 +28,7 @@ export default function MiniStaffStrip({
   title,
   onSeekTick,
 }: {
+  pro?: boolean;
   timeline: TrackTimeline | undefined;
   kind: Kind;
   currentMeasure: number;
@@ -41,7 +44,7 @@ export default function MiniStaffStrip({
   const cursorGlowRef = useRef<SVGLineElement>(null);
 
   const useBassClef = kind === "cello" || kind === "bass";
-  const bottomLineDiatonic = useBassClef ? 18 : 30;
+  const bottomLineDiatonic = useBassClef ? 18 : kind === "viola" ? 24 : 30;
   const lineSpacing = 7;
   const bottomLineY = 58;
 
@@ -68,64 +71,66 @@ export default function MiniStaffStrip({
   }, [currentMeasure, measuresToShow, timeline?.measures]);
 
   const barsWithNotes = useMemo(() => {
-    const allNotes = timeline?.notes ?? [];
     return visibleBars.map((bar) => ({
       bar,
-      notes: allNotes.filter(
+      notes: queryNotesInTickWindow(timeline, bar.startTick, bar.endTick - bar.startTick, 0).filter(
         (n) => n.measure === bar.measure && (kind !== "piano" || n.staffIndex === 0),
       ),
     }));
-  }, [kind, timeline?.notes, visibleBars]);
+  }, [kind, timeline, visibleBars]);
 
   const leftPad = 64;
-  const totalW = measuresToShow === 3 ? 580 : 520;
+  const strip = useRef<HTMLDivElement>(null);
+  const [totalW, setTotalW] = useState(520);
+  useEffect(() => {
+    const host = strip.current;
+    if (!host) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setTotalW(Math.max(400, Math.min(1500, Math.round(entry.contentRect.width * 1.17))));
+    });
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, []);
   const usableW = totalW - leftPad - 18;
   const barWidth = usableW / Math.max(1, visibleBars.length);
 
   // Calcula X del cursor en coordenadas SVG para un tick dado
-  const tickToCursorX = (tick: number): number => {
-    for (let i = 0; i < visibleBars.length; i += 1) {
-      const b = visibleBars[i];
-      if (tick <= b.endTick || i === visibleBars.length - 1) {
-        const frac = Math.max(0, Math.min(1, (tick - b.startTick) / Math.max(1, b.endTick - b.startTick)));
-        return leftPad + i * barWidth + frac * barWidth;
+  const tickToCursorX = useCallback(
+    (tick: number): number => {
+      for (let i = 0; i < visibleBars.length; i += 1) {
+        const b = visibleBars[i];
+        if (tick <= b.endTick || i === visibleBars.length - 1) {
+          const frac = Math.max(0, Math.min(1, (tick - b.startTick) / Math.max(1, b.endTick - b.startTick)));
+          return leftPad + i * barWidth + 9 + frac * (barWidth - 18);
+        }
       }
-    }
-    return leftPad;
-  };
+      return leftPad;
+    },
+    [barWidth, visibleBars],
+  );
 
   // Cursor sedoso a 60-120 FPS manipulado directamente en el DOM SVG (0 re-renders React)
   useEffect(() => {
     if (!getPreciseClock) return;
-    const visualClock = createVisualClock();
-    let rafId = 0;
-
-    const tickFrame = (framePerf: number) => {
-      const clock = getPreciseClock();
-      const stepped = visualClock.step(clock, framePerf);
-      if (stepped.dirty) {
-        const x = tickToCursorX(stepped.tick);
-        const xStr = x.toFixed(2);
-        cursorLineRef.current?.setAttribute("x1", xStr);
-        cursorLineRef.current?.setAttribute("x2", xStr);
-        cursorGlowRef.current?.setAttribute("x1", xStr);
-        cursorGlowRef.current?.setAttribute("x2", xStr);
-        cursorDotRef.current?.setAttribute("cx", xStr);
-      }
-      rafId = requestAnimationFrame(tickFrame);
-    };
-
-    rafId = requestAnimationFrame(tickFrame);
-    return () => cancelAnimationFrame(rafId);
-  });
+    return observeStage(getPreciseClock, (_, stepped) => {
+      const x = tickToCursorX(stepped.tick);
+      const xStr = x.toFixed(2);
+      cursorLineRef.current?.setAttribute("x1", xStr);
+      cursorLineRef.current?.setAttribute("x2", xStr);
+      cursorGlowRef.current?.setAttribute("x1", xStr);
+      cursorGlowRef.current?.setAttribute("x2", xStr);
+      cursorDotRef.current?.setAttribute("cx", xStr);
+    });
+  }, [getPreciseClock, tickToCursorX]);
 
   const initialCursorX = tickToCursorX(currentTick);
 
   const noteY = (midi: number) => {
     const stepDiff = diatonicIndex(midi) - bottomLineDiatonic;
-    return Math.max(12, Math.min(76, bottomLineY - stepDiff * (lineSpacing * 0.5)));
+    return Math.max(14, Math.min(69, bottomLineY - stepDiff * (lineSpacing * 0.5)));
   };
 
+  const upcoming = barsWithNotes.flatMap((b) => b.notes).find((n) => n.startTick > currentTick)?.startTick;
   const renderBarNotes = (
     notes: (typeof barsWithNotes)[number]["notes"],
     barStart: number,
@@ -133,13 +138,22 @@ export default function MiniStaffStrip({
     xOffset: number,
   ) => {
     const span = Math.max(1, barEnd - barStart);
-    return notes.slice(0, 24).map((n) => {
+    return notes.map((n) => {
       const displayMidi =
-        (kind === "clarinet" || kind === "flute" ? n.writtenMidi : n.midi) + transposeSemitones;
-      const frac = Math.max(0.05, Math.min(0.94, (n.startTick - barStart) / span));
+        (kind === "clarinet" || kind === "flute"
+          ? n.writtenMidi
+          : kind === "guitar" || kind === "bass"
+            ? n.midi + 12
+            : n.midi) + transposeSemitones;
+      const frac = (n.startTick - barStart) / span;
       const cx = xOffset + 9 + frac * (barWidth - 18);
       const cy = noteY(displayMidi);
-      const active = currentTick >= n.startTick && currentTick < n.endTick;
+      const active = !pro && currentTick >= n.startTick && currentTick < n.endTick;
+      const ink = active
+        ? "var(--accent-copper)"
+        : !pro && n.startTick === upcoming
+          ? "#c18b33"
+          : "currentColor";
       const isHalfOrWhole = n.durationTicks >= 1800;
       const isWhole = n.durationTicks >= 3600;
       const stemUp = cy >= 44;
@@ -151,6 +165,15 @@ export default function MiniStaffStrip({
       return (
         <g
           key={n.id}
+          role={onSeekTick ? "button" : undefined}
+          tabIndex={onSeekTick ? 0 : undefined}
+          aria-label={onSeekTick ? "Ir a nota del compás " + n.measure : undefined}
+          onKeyDown={(event) => {
+            if (onSeekTick && (event.key === "Enter" || event.key === " ")) {
+              event.preventDefault();
+              onSeekTick(n.startTick);
+            }
+          }}
           onClick={onSeekTick ? () => onSeekTick(n.startTick) : undefined}
           style={onSeekTick ? { cursor: "pointer" } : undefined}
         >
@@ -174,15 +197,9 @@ export default function MiniStaffStrip({
               strokeWidth="1.1"
             />
           ) : null}
+          <rect x={cx - 9} y={cy - 10} width={18} height={20} fill="transparent" />
           {sharp ? (
-            <text
-              x={cx - 7.5}
-              y={cy + 3.5}
-              fontSize="10"
-              fontWeight="700"
-              fill={active ? "#a84420" : "#4a3931"}
-              textAnchor="end"
-            >
+            <text x={cx - 7.5} y={cy + 3.5} fontSize="10" fontWeight="700" fill={ink} textAnchor="end">
               ♯
             </text>
           ) : null}
@@ -192,8 +209,8 @@ export default function MiniStaffStrip({
             rx="4.4"
             ry="3.3"
             transform={`rotate(-18 ${cx} ${cy})`}
-            fill={isHalfOrWhole ? (active ? "#fde6d5" : "#faf5ee") : active ? "#b64d25" : "#281c17"}
-            stroke={active ? "#b64d25" : "#281c17"}
+            fill={isHalfOrWhole ? (active ? "#fde6d5" : "#faf5ee") : ink}
+            stroke={ink}
             strokeWidth="1.45"
           />
           {!isWhole ? (
@@ -202,7 +219,7 @@ export default function MiniStaffStrip({
               x2={stemUp ? cx + 3.9 : cx - 3.9}
               y1={cy}
               y2={stemUp ? cy - 20 : cy + 20}
-              stroke={active ? "#b64d25" : "#281c17"}
+              stroke={ink}
               strokeWidth="1.3"
             />
           ) : null}
@@ -215,18 +232,17 @@ export default function MiniStaffStrip({
 
   return (
     <div
-      className="mx-auto w-full rounded-2xl border border-[#e3d5c8] bg-[#fffdf9]/95 px-3 py-2 shadow-[0_10px_28px_rgba(58,34,20,0.07)] backdrop-blur-sm"
+      ref={strip}
+      className="mx-auto h-full w-full"
       aria-label={`Lectura sincronizada: compás ${firstBar.measure}`}
     >
       {title ? (
         <div className="mb-1 flex items-center justify-between px-1 text-[11px] text-[#7a6355]">
-          <strong className="font-bold tracking-[0.08em] text-[#2f2019] uppercase">
-            Partitura
-          </strong>
+          <strong className="font-bold tracking-[0.08em] text-[#2f2019] uppercase">Partitura</strong>
           <span className="truncate font-medium">· {title}</span>
         </div>
       ) : null}
-      <svg viewBox={`0 0 ${totalW} 82`} className="block h-auto w-full select-none">
+      <svg viewBox={`0 9 ${totalW} 65`} className="block h-full w-full select-none">
         {/* Highlight sutil del compas actual */}
         <rect
           x={leftPad}
@@ -234,22 +250,14 @@ export default function MiniStaffStrip({
           width={barWidth}
           height="54"
           rx="6"
-          fill="rgba(184, 82, 42, 0.055)"
+          fill={pro ? "none" : "rgba(184, 82, 42, 0.055)"}
         />
 
         {/* 5 lineas del pentagrama */}
         {[0, 1, 2, 3, 4].map((line) => {
           const ly = bottomLineY - line * lineSpacing;
           return (
-            <line
-              key={line}
-              x1="12"
-              x2={totalW - 14}
-              y1={ly}
-              y2={ly}
-              stroke="#c5b1a2"
-              strokeWidth="1"
-            />
+            <line key={line} x1="12" x2={totalW - 14} y1={ly} y2={ly} stroke="#c5b1a2" strokeWidth="1" />
           );
         })}
 
@@ -259,13 +267,23 @@ export default function MiniStaffStrip({
           y={useBassClef ? "49" : "55"}
           fontSize={useBassClef ? "26" : "33"}
           fontFamily="Georgia, serif"
-          fill="#2d201b"
+          fill="currentColor"
         >
-          {useBassClef ? "𝄢" : "𝄞"}
+          {useBassClef ? "𝄢" : kind === "viola" ? "𝄡" : "𝄞"}
         </text>
-        <g fontFamily="Georgia, serif" fontWeight="700" fontSize="12.5" fill="#3a2a23" textAnchor="middle">
-          <text x="48" y="42">{firstBar.numerator}</text>
-          <text x="48" y="56">{firstBar.denominator}</text>
+        <g
+          fontFamily="Georgia, serif"
+          fontWeight="700"
+          fontSize="12.5"
+          fill="currentColor"
+          textAnchor="middle"
+        >
+          <text x="48" y="42">
+            {firstBar.numerator}
+          </text>
+          <text x="48" y="56">
+            {firstBar.denominator}
+          </text>
         </g>
 
         {/* Numeros de compas y barras divisorias */}
@@ -278,7 +296,7 @@ export default function MiniStaffStrip({
                 y="22"
                 fontSize="9.5"
                 fontWeight={idx === 0 ? "700" : "600"}
-                fill={idx === 0 ? "#9a4b29" : "#8b776b"}
+                fill={idx === 0 ? "var(--accent-copper)" : "var(--ink-muted)"}
               >
                 c.{bar.measure}
               </text>
@@ -314,7 +332,7 @@ export default function MiniStaffStrip({
           y1="14"
           y2="68"
           stroke="rgba(218, 108, 52, 0.28)"
-          strokeWidth="8"
+          strokeWidth={pro ? 0 : 8}
           strokeLinecap="round"
         />
         <line
@@ -324,10 +342,10 @@ export default function MiniStaffStrip({
           y1="15"
           y2="66"
           stroke="#c2572b"
-          strokeWidth="2.2"
+          strokeWidth={pro ? 1.3 : 2.2}
           strokeLinecap="round"
         />
-        <circle ref={cursorDotRef} cx={initialCursorX} cy="15" r="2.7" fill="#c2572b" />
+        <circle ref={cursorDotRef} cx={initialCursorX} cy="15" r={pro ? 0 : 2.7} fill="#c2572b" />
       </svg>
     </div>
   );

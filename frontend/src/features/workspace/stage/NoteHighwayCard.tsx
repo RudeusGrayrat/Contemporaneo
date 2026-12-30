@@ -4,12 +4,15 @@ import { useEffect, useRef } from "react";
 import type { Kind } from "../components/instrumentFamily";
 import type { PlayerTrack } from "../player/AlphaTabPlayerController";
 import {
+  isActiveNote,
+  nextAttack,
   queryNotesInTickWindow,
   type PreciseClockState,
   type TimelineNote,
   type TrackTimeline,
 } from "./scoreTimeline";
 import {
+  drawNextRing,
   getWindKeys,
   isWindKind,
   NOTE_ES,
@@ -19,7 +22,7 @@ import {
   WIND_KEY_SHORT,
   WIND_KEY_TOKENS,
 } from "./stageAssets";
-import { createVisualClock } from "./visualClock";
+import { observeStage, wakeStage } from "./visualClock";
 
 export type GuideLevel = "beginner" | "pro";
 
@@ -64,6 +67,8 @@ export default function NoteHighwayCard({
       const w = Math.max(170, Math.floor(rect.width));
       const h = Math.max(200, Math.floor(rect.height));
       sizeRef.current = { w, h, dpr };
+      wakeStage(getPreciseClock);
+      if (canvas.width === Math.floor(w * dpr) && canvas.height === Math.floor(h * dpr)) return;
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
     };
@@ -72,7 +77,7 @@ export default function NoteHighwayCard({
     const ro = new ResizeObserver(updateSize);
     ro.observe(parent);
     return () => ro.disconnect();
-  }, []);
+  }, [getPreciseClock]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -80,22 +85,15 @@ export default function NoteHighwayCard({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const visualClock = createVisualClock();
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const lookaheadTicks = guideLevel === "beginner" ? 4800 : 3400; // 5 pulsos vs 3.5 pulsos en 4/4
+    const lookaheadTicks = guideLevel === "beginner" ? 4800 : 1920; // 5 pulsos vs 2 pulsos en 4/4
     const tailTicks = 600;
-    let rafId = 0;
     let lastGuideKey = "";
 
-    const renderFrame = (framePerf: number) => {
-      const clock = getPreciseClock();
-      const stepped = visualClock.step(clock, framePerf);
+    return observeStage(getPreciseClock, (clock, stepped) => {
       const { w, h, dpr } = sizeRef.current;
       const guideKey = `${w}x${h}x${guideLevel}x${kind}x${track.index}`;
 
-      if (stepped.dirty || guideKey !== lastGuideKey || reducedMotion) {
+      if (stepped.dirty || guideKey !== lastGuideKey) {
         lastGuideKey = guideKey;
         const nowTick = stepped.tick;
         const windowNotes = queryNotesInTickWindow(timeline, nowTick, lookaheadTicks, tailTicks);
@@ -164,19 +162,16 @@ export default function NoteHighwayCard({
 
           // Capsulas cobrizas/doradas por cada dedo que se presiona
           const activeCols = new Set<number>();
-          let nextNote: TimelineNote | null = null;
+          const nextNote = nextAttack(windowNotes, nowTick)[0];
           for (const n of windowNotes) {
-            if (n.startTick > nowTick && (!nextNote || n.startTick < nextNote.startTick)) {
-              nextNote = n;
-            }
             const keys = getWindKeys(n.writtenMidi + clock.transposeSemitones, isFlute);
             if (!keys) continue;
 
             const dt = n.startTick - nowTick;
             const y = hitY - (dt / lookaheadTicks) * usableH;
-            if (y < topY - 10 || y > bottomY + 10) continue;
+            if (y < topY - 10 || (y > bottomY + 10 && !isActiveNote(n, nowTick))) continue;
 
-            const isNow = n.startTick <= nowTick && n.endTick >= nowTick - 25;
+            const isNow = isActiveNote(n, nowTick);
             const isPast = n.endTick < nowTick;
 
             for (let i = 0; i < numCols; i += 1) {
@@ -243,6 +238,7 @@ export default function NoteHighwayCard({
                 ? "#c46233"
                 : "rgba(182, 148, 122, 0.55)";
             ctx.stroke();
+            if (nextKeys.includes(WIND_KEY_TOKENS[i])) drawNextRing(ctx, x, hitY, 10);
           }
         } else {
           // Carril de notas para cuerdas (fiel a media_1798500300071_51b71b91.jpg)
@@ -269,24 +265,18 @@ export default function NoteHighwayCard({
           // Barras de duracion y anticipacion
           const activeByCol = new Map<number, TimelineNote>();
           const nextByCol = new Set<number>();
-          let earliestNextTick = Infinity;
+          for (const note of nextAttack(windowNotes, nowTick)) {
+            if (note.stringRow !== null) nextByCol.add(rowToCol(note.stringRow));
+          }
 
           for (const n of windowNotes) {
             if (n.stringRow === null || n.fret === null) continue;
             const col = rowToCol(n.stringRow);
             const pal = STRING_PALETTE[col % STRING_PALETTE.length];
-            const isNow = n.startTick <= nowTick && n.endTick >= nowTick - 25;
+            const isNow = isActiveNote(n, nowTick);
 
             if (isNow) {
               activeByCol.set(col, n);
-            } else if (n.startTick > nowTick) {
-              if (n.startTick < earliestNextTick - 20) {
-                earliestNextTick = n.startTick;
-                nextByCol.clear();
-                nextByCol.add(col);
-              } else if (Math.abs(n.startTick - earliestNextTick) <= 24) {
-                nextByCol.add(col);
-              }
             }
 
             const headDt = n.startTick - nowTick;
@@ -356,15 +346,7 @@ export default function NoteHighwayCard({
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
               ctx.fillText(badgeText, x, hitY + 0.5);
-            } else if (isNext) {
-              ctx.beginPath();
-              ctx.arc(x, hitY, 8.5, 0, Math.PI * 2);
-              ctx.fillStyle = "rgba(255, 250, 244, 0.9)";
-              ctx.fill();
-              ctx.lineWidth = 2;
-              ctx.strokeStyle = pal.core;
-              ctx.stroke();
-            } else {
+            } else if (!isNext) {
               ctx.beginPath();
               ctx.arc(x, hitY, 5, 0, Math.PI * 2);
               ctx.fillStyle = "rgba(255, 252, 247, 0.85)";
@@ -373,17 +355,13 @@ export default function NoteHighwayCard({
               ctx.strokeStyle = "rgba(182, 152, 128, 0.5)";
               ctx.stroke();
             }
+            if (nextByCol.has(col)) drawNextRing(ctx, x, hitY, active ? 16 : 11);
           }
         }
 
         ctx.restore();
       }
-
-      rafId = requestAnimationFrame(renderFrame);
-    };
-
-    rafId = requestAnimationFrame(renderFrame);
-    return () => cancelAnimationFrame(rafId);
+    });
   }, [getPreciseClock, guideLevel, isFlute, kind, rawStrings.length, timeline, track.index, wind]);
 
   return (
@@ -395,7 +373,7 @@ export default function NoteHighwayCard({
           </span>
           {!wind ? (
             <span className="text-[10px] font-semibold text-[#8c7567]">
-              {guideLevel === "beginner" ? "traste / aire" : "nota"}
+              {guideLevel === "beginner" ? timeline?.fretted ? "traste / aire" : "semitonos / aire" : "nota"}
             </span>
           ) : null}
         </div>

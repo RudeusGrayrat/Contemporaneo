@@ -1,9 +1,12 @@
 import type { AlphaTabApi } from "@coderline/alphatab";
 import {
   compileScoreTimelines,
+  practiceTimeline,
   type PreciseClockState,
   type TrackTimeline,
 } from "../stage/scoreTimeline";
+
+import { practicePrograms, type PracticeInstrument } from "../components/instrumentFamily";
 
 const soundFontUrl =
   process.env.NEXT_PUBLIC_ALPHATAB_SOUNDFONT_URL?.trim() ||
@@ -27,6 +30,8 @@ export type PlayerTrack = {
   name: string;
   instrument: string;
   program: number;
+  practiceInstrument?: PracticeInstrument | null;
+  percussion?: boolean;
   tuning: number[];
   range: [number, number] | null;
   visible: boolean;
@@ -66,6 +71,7 @@ export type PlayerSnapshot = {
   metronomeEnabled: boolean;
   metronomeVolume: number;
   countInEnabled: boolean;
+  countInBeat: number;
   looping: boolean;
   loopRangeSelected: boolean;
   loopStartTick: number | null;
@@ -84,6 +90,13 @@ export type PlayerSnapshot = {
   tracks: PlayerTrack[];
   error: string | null;
 };
+
+// AlphaTab may report tick 1 at time zero. During the lead-in the first
+// attack is still upcoming, including when the transport is at rest.
+export function guideTick(snapshot: PlayerSnapshot) {
+  const atStart = snapshot.countInEnabled && !snapshot.isPlaying && snapshot.currentTick <= 1;
+  return snapshot.countInBeat || atStart ? -1 : snapshot.currentTick;
+}
 
 type Listener = (snapshot: PlayerSnapshot) => void;
 
@@ -108,7 +121,8 @@ export const initialPlayerSnapshot: PlayerSnapshot = {
   listeningMode: "all",
   metronomeEnabled: false,
   metronomeVolume: 0.65,
-  countInEnabled: false,
+  countInEnabled: true,
+  countInBeat: 0,
   looping: false,
   loopRangeSelected: false,
   loopStartTick: null,
@@ -159,6 +173,10 @@ export class AlphaTabPlayerController {
   private lastTrackVolumes = new Map<number, number>();
   private lastPositionEmitPerf = 0;
   private lastEventTick = 0;
+  private originals: TrackTimeline[] = [];
+  private restoring: { tick: number; resume: boolean } | null = null;
+  private stopCounting?: () => void;
+  private deferredChange?: () => void;
   private clockState: PreciseClockState = {
     tick: 0,
     positionMs: 0,
@@ -173,7 +191,10 @@ export class AlphaTabPlayerController {
   };
 
   getPreciseClock(): PreciseClockState {
-    return { ...this.clockState };
+    if (guideTick(this.snapshot) < 0 && !this.clockState.isPlaying) {
+      return { ...this.clockState, tick: -1 };
+    }
+    return this.clockState;
   }
 
   private bumpClock(patch: Partial<PreciseClockState>, incrementSeek = false) {
@@ -209,7 +230,9 @@ export class AlphaTabPlayerController {
     } catch {
       // Storage may be disabled. Audio still works at its default level.
     }
-    this.update({ phase: "loading", error: null, masterVolume });
+    let countInEnabled = true;
+    try { countInEnabled = sessionStorage.getItem("contemporaneo.countIn") !== "off"; } catch {}
+    this.update({ phase: "loading", error: null, masterVolume, countInEnabled });
 
     try {
       const alphaTab = await import("@coderline/alphatab");
@@ -303,16 +326,18 @@ export class AlphaTabPlayerController {
           index,
           name: track.name?.replace(/\s+/g," ").trim() || "Parte " + (index + 1),
           program: track.playbackInfo.program,
+          percussion: track.staves.some(staff => staff.isPercussion),
           range: ranges[index],
           tuning: [...(track.staves[0]?.tuning ?? [])].sort((a,b)=>b-a),
           instrument: this.resolveInstrumentFamily(track.playbackInfo.program),
           visible: true,
           muted: false,
           solo: false,
-          volume: 1,
+          volume: track.playbackInfo.volume / 16,
           supportsTablature: track.staves.some((staff) => staff.isStringed),
         }));
         const timelines = compileScoreTimelines(score, tracks, temposByBar);
+        this.originals = timelines;
         this.lastEventTick = 0;
         this.bumpClock(
           {
@@ -368,7 +393,8 @@ export class AlphaTabPlayerController {
             if (note.isPercussion) continue;
             const midi = note.realValue + transpose;
             if (!Number.isInteger(midi) || midi < 0 || midi > 127) continue;
-            const writtenMidi = note.displayValueWithoutBend + transpose;
+            const replacement = this.snapshot.tracks[trackIndex]?.practiceInstrument;
+            const writtenMidi = replacement ? midi + (replacement === "clarinet" ? 2 : 0) : note.displayValueWithoutBend + transpose;
             const octave = Math.floor(midi / 12) - 1;
             const strings = this.snapshot.tracks[trackIndex]?.tuning;
             const row = note.isStringed && !transpose ? strings?.indexOf(note.realValue - note.fret) ?? -1 : -1;
@@ -383,16 +409,58 @@ export class AlphaTabPlayerController {
         }
         return {...pulse, activeNotes, detectedChord: detectSimpleChord(activeNotes.map(n=>n.midi))};
       };
+      // Change only generated MIDI events. Rebuilding restores all original
+      // instrument changes and leaves the score and downloaded parts untouched.
+      api.midiLoad.on(file => {
+        for (const event of file.events) {
+          if (!(event instanceof alphaTab.midi.ProgramChangeEvent)) continue;
+          const kind = this.snapshot.tracks[event.track]?.practiceInstrument;
+          if (kind) event.program = practicePrograms[kind];
+        }
+      });
+      api.midiLoaded.on(event => {
+        this.bumpClock({ durationMs: event.endTime, endTick: event.endTick });
+        this.update({ durationMs: event.endTime, endTick: event.endTick });
+      });
       api.playerReady.on(() => {
+        const saved = this.restoring;
+        if (saved) {
+          // AlphaTab resets volume on ready and seeks to zero after MIDI load.
+          queueMicrotask(() => {
+            if (this.disposed) return;
+            this.restoring = null;
+            previousStart = -1;
+            const score = api.score!;
+            for (const t of this.snapshot.tracks) {
+              const part = score.tracks[t.index];
+              api.changeTrackVolume([part], t.volume);
+              api.changeTrackMute([part], t.muted);
+              api.changeTrackSolo([part], t.solo);
+            }
+            api.changeTrackTranspositionPitch(score.tracks, this.snapshot.transposeSemitones);
+            this.seekToTick(saved.tick);
+            this.update({ isPlayerReady: true, ...syncGuide(saved.tick) });
+            if (saved.resume) this.playPause(false);
+          });
+          return;
+        }
         this.bumpClock({ tick: api.tickPosition, tempo: this.snapshot.tempo });
         this.update({isPlayerReady:true, soundFontProgress:1, ...syncGuide(api.tickPosition)});
       });
       api.playerStateChanged.on(event => {
         const isPlaying = event.state === 1;
-        this.bumpClock({ isPlaying });
+        this.bumpClock({ isPlaying: isPlaying && !this.snapshot.countInBeat });
         this.update({ isPlaying });
       });
       api.playerPositionChanged.on((event) => {
+        if (this.restoring) return;
+        if (this.snapshot.countInBeat) {
+          if (event.isSeek) return;
+          this.stopCounting?.();
+          this.stopCounting = undefined;
+          this.bumpClock({ isPlaying: true }, true);
+          this.update({ countInBeat: 0 });
+        }
         const jumpedBack = event.currentTick + 120 < this.lastEventTick;
         this.lastEventTick = event.currentTick;
         const guidePatch = syncGuide(event.currentTick);
@@ -404,7 +472,7 @@ export class AlphaTabPlayerController {
             endTick: event.endTick,
             tempo: guidePatch.tempo ?? this.clockState.tempo,
           },
-          jumpedBack,
+          jumpedBack || event.isSeek,
         );
         const nowPerf = typeof performance !== "undefined" ? performance.now() : 0;
         const measureChanged =
@@ -415,7 +483,7 @@ export class AlphaTabPlayerController {
         const notesChanged = guidePatch.activeNotes !== undefined;
         const intervalElapsed = nowPerf - this.lastPositionEmitPerf >= 120;
 
-        if (measureChanged || beatChanged || notesChanged || jumpedBack || intervalElapsed) {
+        if (measureChanged || beatChanged || notesChanged || event.isSeek || jumpedBack || intervalElapsed) {
           this.lastPositionEmitPerf = nowPerf;
           this.update({
             ...guidePatch,
@@ -456,10 +524,40 @@ export class AlphaTabPlayerController {
     }
   }
 
-  playPause() {
+  setInstrument(index: number, kind: PracticeInstrument | null) {
+    const track = this.snapshot.tracks[index];
+    if (!this.api?.score || !track || track.percussion || !this.snapshot.isPlayerReady ||
+        (kind !== null && !Object.hasOwn(practicePrograms, kind)) || (track.practiceInstrument ?? null) === kind) return;
+    if (this.startingAudio) {
+      this.deferredChange = () => this.setInstrument(index, kind);
+      return;
+    }
+    const updated = { ...track, practiceInstrument: kind };
+    const timelines = [...this.snapshot.timelines];
+    timelines[index] = practiceTimeline(this.originals[index], updated, this.snapshot.transposeSemitones);
+    this.update({ tracks: this.snapshot.tracks.map(t => t.index === index ? updated : t), timelines });
+    this.reloadAt(this.clockState.tick, this.snapshot.isPlaying);
+  }
+
+  private reloadAt(tick: number, resume: boolean) {
+    if (!this.api || this.restoring) return;
+    this.restoring = { tick: tick <= 1 ? 0 : tick, resume };
+    this.stopCounting?.();
+    this.stopCounting = undefined;
+    this.api.pause();
+    this.bumpClock({ isPlaying: false }, true);
+    this.update({ isPlayerReady: false, isPlaying: false, countInBeat: 0 });
+    this.api.loadMidiForScore();
+  }
+
+  playPause(allowCountIn = true) {
     if (!this.api || !this.snapshot.isPlayerReady) return;
     if (this.startingAudio) {
       this.pendingAction = this.pendingAction === "pause" ? null : "pause";
+      return;
+    }
+    if (this.snapshot.countInBeat) {
+      this.reloadAt(0, false);
       return;
     }
     if (this.snapshot.isPlaying) {
@@ -468,6 +566,20 @@ export class AlphaTabPlayerController {
     }
     const output = this.api.player?.output;
     if (!output) return;
+    const count = allowCountIn && this.snapshot.countInEnabled && this.clockState.tick <= 1;
+    this.api.countInVolume = count ? 0.65 : 0;
+    if (count) {
+      let countSamples = 0;
+      this.update({ countInBeat: 1 });
+      this.bumpClock({ tick: -1, isPlaying: false }, true);
+      this.stopCounting = output.samplesPlayed.on(samples => {
+        countSamples += samples;
+        const { tempo, playbackSpeed, beatDenominator, beatsPerBar } = this.snapshot;
+        const beats = countSamples / output.sampleRate * tempo * playbackSpeed * beatDenominator / 240;
+        const countInBeat = Math.min(beatsPerBar, 1 + Math.floor(beats));
+        if (countInBeat !== this.snapshot.countInBeat) this.update({ countInBeat });
+      });
+    }
     // The AudioWorklet loads asynchronously. Stopping its source before
     // start() throws in Web Audio, so honor early clicks on the first buffer.
     this.startingAudio = true;
@@ -476,13 +588,23 @@ export class AlphaTabPlayerController {
       this.startingAudio = false;
       const action = this.pendingAction;
       this.pendingAction = null;
-      if (action === "pause") this.api?.pause();
-      else if (action === "stop") this.stop();
+      if (this.disposed) return;
+      if (action === "pause") {
+        if (this.snapshot.countInBeat) this.reloadAt(0, false);
+        else this.api?.pause();
+      } else if (action === "stop") this.stop();
       else if (action === "restart") this.restart();
+      const change = this.deferredChange;
+      this.deferredChange = undefined;
+      change?.();
     });
     if (!this.api.play()) {
       unsubscribe();
+      this.stopCounting?.();
+      this.stopCounting = undefined;
       this.startingAudio = false;
+      this.update({ countInBeat: 0 });
+      this.bumpClock({ tick: this.snapshot.currentTick }, true);
     }
   }
 
@@ -491,6 +613,7 @@ export class AlphaTabPlayerController {
       this.pendingAction = "stop";
       return;
     }
+    if (this.snapshot.countInBeat) return this.reloadAt(0, false);
     this.api?.stop();
   }
 
@@ -500,6 +623,7 @@ export class AlphaTabPlayerController {
       this.pendingAction = "restart";
       return;
     }
+    if (this.snapshot.countInBeat) return this.reloadAt(0, false);
     this.api.stop();
     this.api.timePosition = 0;
     this.lastEventTick = 0;
@@ -511,6 +635,7 @@ export class AlphaTabPlayerController {
   seek(positionMs: number) {
     if (!this.api || !Number.isFinite(positionMs)) return;
     const clamped = Math.max(0, Math.min(positionMs, this.snapshot.durationMs));
+    if (this.snapshot.countInBeat) return this.reloadAt(clamped / Math.max(1, this.snapshot.durationMs) * this.snapshot.endTick, true);
     this.api.timePosition = clamped;
     const approxTick =
       this.snapshot.durationMs > 0
@@ -525,6 +650,7 @@ export class AlphaTabPlayerController {
   seekToTick(tick: number) {
     if (!this.api || !Number.isFinite(tick)) return;
     const clamped = Math.max(0, Math.min(Math.round(tick), this.snapshot.endTick));
+    if (this.snapshot.countInBeat) return this.reloadAt(clamped, true);
     this.api.tickPosition = clamped;
     this.lastEventTick = clamped;
     this.bumpClock({ tick: clamped }, true);
@@ -591,7 +717,7 @@ export class AlphaTabPlayerController {
   toggleCountIn() {
     if (!this.api) return;
     const enabled = !this.snapshot.countInEnabled;
-    this.api.countInVolume = enabled ? 0.65 : 0;
+    try { sessionStorage.setItem("contemporaneo.countIn", enabled ? "on" : "off"); } catch {}
     this.update({ countInEnabled: enabled });
   }
 
@@ -713,7 +839,8 @@ export class AlphaTabPlayerController {
     const nextValue = Math.max(-12, Math.min(Math.round(semitones), 12));
     api.changeTrackTranspositionPitch(api.score.tracks, nextValue);
     this.bumpClock({ transposeSemitones: nextValue });
-    this.update({ transposeSemitones: nextValue });
+    const timelines = this.originals.map((source, i) => practiceTimeline(source, this.snapshot.tracks[i], nextValue));
+    this.update({ transposeSemitones: nextValue, timelines });
   }
 
   toggleTrackMute(index: number) {
@@ -785,6 +912,7 @@ export class AlphaTabPlayerController {
   destroy() {
     this.disposed = true;
     this.api?.stop();
+    this.stopCounting?.();
     this.api?.destroy();
     this.api = null;
     this.listeners.clear();
@@ -837,7 +965,9 @@ export class AlphaTabPlayerController {
 
   private fail(message: string) {
     if (this.disposed) return;
-    this.update({ phase: "error", isPlaying: false, error: message });
+    this.stopCounting?.();
+    this.bumpClock({ isPlaying: false }, true);
+    this.update({ phase: "error", isPlaying: false, countInBeat: 0, error: message });
   }
 
   private update(patch: Partial<PlayerSnapshot>) {

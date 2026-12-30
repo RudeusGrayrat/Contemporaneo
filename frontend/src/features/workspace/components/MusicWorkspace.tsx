@@ -10,6 +10,8 @@ import KeyboardArrowRightRoundedIcon from "@mui/icons-material/KeyboardArrowRigh
 import FullscreenRoundedIcon from "@mui/icons-material/FullscreenRounded";
 import FullscreenExitRoundedIcon from "@mui/icons-material/FullscreenExitRounded";
 import HeadphonesRoundedIcon from "@mui/icons-material/HeadphonesRounded";
+import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
+import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
 import QueueMusicRoundedIcon from "@mui/icons-material/QueueMusicRounded";
 
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
@@ -35,7 +37,7 @@ import ZoomOutRoundedIcon from "@mui/icons-material/ZoomOutRounded";
 import { initialPlayerSnapshot } from "../player/AlphaTabPlayerController";
 import PartPicker from "./PartPicker";
 import PlaybackBar from "./PlaybackBar";
-import InteractiveStage from "../stage/InteractiveStage";
+import InteractiveStage, { Thumbnail, useStageView } from "../stage/InteractiveStage";
 import styles from "./workspace.module.css";
 import StudyPanel from "./StudyPanel";
 
@@ -99,6 +101,7 @@ function WorkspacePanelSwitcher({
 }
 
 function TrackRow({
+  illustrated,
   track,
   hasSolo,
   onVisible,
@@ -107,6 +110,7 @@ function TrackRow({
   onSolo,
   onVolume,
 }: {
+  illustrated: boolean;
   track: PlayerTrack;
   hasSolo: boolean;
   onVisible: () => void;
@@ -122,16 +126,22 @@ function TrackRow({
   const silent = track.muted || track.volume === 0;
   return (
     <article data-active={hasSolo ? track.solo : track.visible && !silent} className={styles.track}>
-      <strong><InstrumentIcon kind={family(track)} /><span title={instrumentDetail + (track.supportsTablature ? " · tablatura" : "")}>{displayName}</span></strong>
+      <strong>
+        {illustrated ? <span className={styles.portrait}><Thumbnail track={track} kind={family(track)} /></span> : <InstrumentIcon kind={family(track)} />}
+        <span title={instrumentDetail + (track.supportsTablature ? " · tablatura" : "")}>{displayName}</span>
+      </strong>
       <button type="button" onClick={onOnly} aria-label={"Mostrar solo la pista de " + displayName}>
         <FilterCenterFocusRoundedIcon fontSize="small" />
       </button>
       <button type="button" onClick={onVisible} aria-pressed={track.visible} aria-label={(track.visible ? "Ocultar pista de " : "Mostrar pista de ") + displayName}>
         {track.visible ? <VisibilityRoundedIcon fontSize="small" /> : <VisibilityOffRoundedIcon fontSize="small" />}
       </button>
+      <div className={styles.rowVolume}>
       <input aria-label={"Volumen de " + displayName} type="range" min="0" max="1.5" step="0.05"
         value={track.volume} aria-valuetext={Math.round(track.volume * 100) + "%"}
         title={Math.round(track.volume * 100) + "%"} onChange={event => onVolume(Number(event.target.value))} />
+      {illustrated && <span aria-hidden="true">{Math.round(track.volume * 100)}%</span>}
+      </div>
       <button type="button" onClick={onSolo} aria-pressed={track.solo} aria-label={(track.solo ? "Restaurar mezcla anterior de " : "Escuchar solo ") + displayName}>
         <HeadphonesRoundedIcon fontSize="small" />
       </button>
@@ -163,7 +173,23 @@ function WorkspacePlayer({
     if (fromCookie) return fromCookie;
     return manifest.viewer.experienceLevel === "professional" ? "pro" : "easy";
   });
+  const stageView = useStageView();
   const router = useRouter();
+  const panelPreference = useCallback((panel: "tracks" | "tools", fallback: boolean) => {
+    try {
+      const value = sessionStorage.getItem("workspace." + playerMode + "." + panel);
+      if (value !== null) return value === "open";
+    } catch {}
+    return fallback;
+  }, [playerMode]);
+
+  function toggleDesktopPanel(panel: "tracks" | "tools") {
+    const open = panel === "tracks" ? !tracksPanelOpen : !toolsPanelOpen;
+    if (panel === "tracks") setTracksPanelOpen(open);
+    else setToolsPanelOpen(open);
+    try { sessionStorage.setItem("workspace." + playerMode + "." + panel, open ? "open" : "closed"); } catch {}
+  }
+
   const [tracksPanelOpen, setTracksPanelOpen] = useState(
     () => playerMode === "pro" && typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
   );
@@ -172,6 +198,15 @@ function WorkspacePlayer({
   );
   const [compactWorkspace, setCompactWorkspace] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches);
   const [mobilePanel, setMobilePanel] = useState<"tracks" | "tools">("tracks");
+  const [night, setNight] = useState(() => {
+    try { return localStorage.getItem("workspace.ambience") === "night"; }
+    catch { return false; }
+  });
+  function toggleNight() {
+    setNight(!night);
+    try { localStorage.setItem("workspace.ambience", night ? "day" : "night"); }
+    catch { /* El ambiente permanece activo en esta sesión. */ }
+  }
   const [focusMode, setFocusMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -205,12 +240,12 @@ function WorkspacePlayer({
     const wideMedia = window.matchMedia("(min-width: 1280px)");
     const syncPanels = () => {
       setCompactWorkspace(compactMedia.matches);
-      if (compactMedia.matches || playerMode === "easy") {
+      if (compactMedia.matches) {
         setTracksPanelOpen(false);
         setToolsPanelOpen(false);
       } else {
-        setTracksPanelOpen(true);
-        setToolsPanelOpen(wideMedia.matches);
+        setTracksPanelOpen(panelPreference("tracks", playerMode === "pro"));
+        setToolsPanelOpen(panelPreference("tools", playerMode === "pro" && wideMedia.matches));
       }
     };
     syncPanels();
@@ -220,7 +255,7 @@ function WorkspacePlayer({
       compactMedia.removeEventListener("change", syncPanels);
       wideMedia.removeEventListener("change", syncPanels);
     };
-  }, [playerMode]);
+  }, [playerMode, panelPreference]);
 
   useEffect(() => {
     if (!compactWorkspace || (!tracksPanelOpen && !toolsPanelOpen)) return;
@@ -230,6 +265,25 @@ function WorkspacePlayer({
     });
     return () => cancelAnimationFrame(frame);
   }, [compactWorkspace, tracksPanelOpen, toolsPanelOpen]);
+
+  useEffect(() => {
+    if (compactWorkspace || (!tracksPanelOpen && !toolsPanelOpen)) return;
+    const tracksPanel = document.getElementById("workspace-tracks");
+    const toolsPanel = document.getElementById("workspace-tools");
+    function closeOutside(event: PointerEvent) {
+      if (!(event.target instanceof Node)) return;
+      if (tracksPanelOpen && !tracksPanel?.contains(event.target)) {
+        setTracksPanelOpen(false);
+        try { sessionStorage.setItem("workspace." + playerMode + ".tracks", "closed"); } catch {}
+      }
+      if (toolsPanelOpen && !toolsPanel?.contains(event.target)) {
+        setToolsPanelOpen(false);
+        try { sessionStorage.setItem("workspace." + playerMode + ".tools", "closed"); } catch {}
+      }
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [compactWorkspace, playerMode, tracksPanelOpen, toolsPanelOpen]);
 
   useEffect(() => {
     const root = workspaceRef.current;
@@ -272,6 +326,9 @@ function WorkspacePlayer({
     </button>
   ) : null;
 
+  const video = manifest.work.youtubeUrl;
+  const guideVideo = video && /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/[\w-]{6,15}$/.test(video) ? video : null;
+
   const visibleTracks = useMemo(() => snapshot.tracks.filter((track) => track.visible), [snapshot.tracks]);
   const hasTablature = snapshot.tracks.some((track) => track.supportsTablature);
 
@@ -305,7 +362,7 @@ function WorkspacePlayer({
   };
 
   return (
-    <div ref={workspaceRef} data-study={playerMode} data-fullscreen={isFullscreen} onKeyDown={event=>{
+    <div ref={workspaceRef} data-study={playerMode} data-theme={playerMode === "easy" && night ? "night" : "day"} data-fullscreen={isFullscreen} onKeyDown={event=>{
       if (event.key === "Escape" && isFullscreen && !document.fullscreenElement) {
         setIsFullscreen(false);
         return;
@@ -319,7 +376,7 @@ function WorkspacePlayer({
         if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
         else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
       }
-    }} className="flex h-[100dvh] min-h-0 w-full flex-col overflow-x-clip overflow-y-hidden bg-[#f8f4f0]">
+    }} className={styles.shell + " flex h-[100dvh] min-h-0 w-full flex-col overflow-x-clip overflow-y-hidden bg-[#f8f4f0]"}>
       <header className={styles.header}>
         <div className={styles.identity}>
           <Link href="/biblioteca" aria-label="Volver a la biblioteca"><ArrowBackRoundedIcon fontSize="small" /></Link>
@@ -346,12 +403,22 @@ function WorkspacePlayer({
               <ViewSidebarRoundedIcon fontSize="small" /><span>{focusMode ? "Mostrar paneles" : "Concentración"}</span>
             </button>
           )}
+          {playerMode === "easy" && <button type="button" aria-label="Modo noche" aria-pressed={night} onClick={toggleNight}
+            title={night ? "Cambiar al estudio de día" : "Cambiar al teatro de noche"}>
+            {night ? <LightModeOutlinedIcon fontSize="small" /> : <DarkModeOutlinedIcon fontSize="small" />}
+            <span>{night ? "Día" : "Noche"}</span>
+          </button>}
           <button ref={fullscreenButtonRef} type="button" aria-label="Pantalla completa" onClick={() => void toggleFullscreen()}>
             <FullscreenRoundedIcon />
           </button>
         </div>
       </header>
 
+      {snapshot.countInBeat > 0 && (
+        <div role="status" className="pointer-events-none fixed bottom-32 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#311d14] px-6 py-3 font-semibold text-amber-50 shadow-lg">
+          Entrada · {snapshot.countInBeat} de {snapshot.beatsPerBar}
+        </div>
+      )}
       <div className={styles.workspace} data-tracks={tracksPanelOpen} data-tools={toolsPanelOpen} data-focus={isFullscreen || (!compactWorkspace && focusMode)}>
         {compactWorkspace && (tracksPanelOpen || toolsPanelOpen) ? <button type="button" aria-label="Cerrar paneles" onClick={() => { setTracksPanelOpen(false); setToolsPanelOpen(false); panelToggleButton.current?.focus(); }} className="fixed inset-0 z-40 bg-[#241a17]/20 backdrop-blur-[6px] lg:hidden" /> : null}
         <aside id="workspace-tracks" aria-label="Pistas e instrumentos" aria-modal={compactWorkspace && tracksPanelOpen ? true : undefined} role={compactWorkspace && tracksPanelOpen ? "dialog" : undefined} data-has-solo={snapshot.tracks.some((track) => track.solo)} className={"order-2 flex min-h-0 min-w-0 flex-col overflow-hidden border border-[#e5d9d1] bg-[#fffdfb] shadow-[0_8px_24px_rgba(66,43,34,0.06)] transition-[width,transform,opacity] duration-300 ease-in-out lg:order-1 lg:rounded-2xl " + (compactWorkspace ? (tracksPanelOpen ? "fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 max-h-[min(85dvh,640px)] overflow-auto rounded-2xl shadow-2xl backdrop-blur-md lg:static lg:z-auto lg:max-h-none lg:rounded-2xl lg:shadow-[0_8px_24px_rgba(66,43,34,0.06)]" : "hidden lg:flex") : "")}>
@@ -361,12 +428,12 @@ function WorkspacePlayer({
                 <QueueMusicRoundedIcon sx={{ fontSize: 17 }} />Pistas
                 <span className="text-xs font-medium text-[#806e65]">· {snapshot.tracks.length}</span>
               </h2> : null}
-              <button type="button" onClick={() => compactWorkspace ? setTracksPanelOpen(false) : setTracksPanelOpen((open) => !open)} aria-expanded={tracksPanelOpen} aria-label={compactWorkspace ? "Cerrar paneles" : tracksPanelOpen ? "Plegar panel de pistas" : "Abrir panel de pistas"} title={compactWorkspace ? "Cerrar paneles" : tracksPanelOpen ? "Plegar pistas" : "Abrir pistas"} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[#8d3f21] hover:bg-[#f4e7de] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8d3f21]">
-                {compactWorkspace ? <CloseRoundedIcon fontSize="small" /> : tracksPanelOpen ? <KeyboardArrowLeftRoundedIcon /> : <><KeyboardArrowRightRoundedIcon /><span className="sr-only">Pistas</span></>}
+              <button type="button" onClick={() => compactWorkspace ? setTracksPanelOpen(false) : toggleDesktopPanel("tracks")} aria-controls="workspace-tracks" aria-expanded={tracksPanelOpen} aria-label={compactWorkspace ? "Cerrar paneles" : tracksPanelOpen ? "Plegar panel de pistas" : "Abrir panel de pistas"} title={compactWorkspace ? "Cerrar paneles" : tracksPanelOpen ? "Plegar pistas" : "Abrir pistas"} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[#8d3f21] hover:bg-[#f4e7de] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8d3f21]">
+                {compactWorkspace ? <CloseRoundedIcon fontSize="small" /> : tracksPanelOpen ? <KeyboardArrowLeftRoundedIcon /> : playerMode === "easy" ? <><QueueMusicRoundedIcon /><span className={styles.edgeLabel}>Pistas</span></> : <><KeyboardArrowRightRoundedIcon /><span className="sr-only">Pistas</span></>}
               </button>
             </div>
             {compactWorkspace && tracksPanelOpen ? <WorkspacePanelSwitcher active="tracks" onSelect={selectMobilePanel} /> : null}
-            {!tracksPanelOpen ? <span aria-hidden="true" className="hidden text-[10px] font-semibold tracking-[0.08em] text-[#806e65] [writing-mode:vertical-rl] rotate-180 lg:inline">Pistas</span> : null}
+            {!tracksPanelOpen && playerMode === "pro" ? <span aria-hidden="true" className="hidden text-[10px] font-semibold tracking-[0.08em] text-[#806e65] [writing-mode:vertical-rl] rotate-180 lg:inline">Pistas</span> : null}
           </div>
 
           <div aria-hidden={!tracksPanelOpen} className={"flex min-h-0 flex-1 flex-col transition-[opacity,transform,visibility] duration-300 ease-in-out " + (tracksPanelOpen ? "visible translate-x-0 opacity-100" : "invisible pointer-events-none translate-x-1 opacity-0")}>
@@ -375,6 +442,7 @@ function WorkspacePlayer({
               snapshot.tracks.map((track) => (
                 <TrackRow
                   key={track.index}
+                  illustrated={playerMode === "easy"}
                   track={track}
                   hasSolo={snapshot.tracks.some((candidate) => candidate.solo)}
                   onVisible={() => actions.setTrackVisible(track.index, !track.visible)}
@@ -411,14 +479,16 @@ function WorkspacePlayer({
         </aside>
 
         {playerMode === "easy" && (
-          <div className={stageClass}>
+          <div className={styles.instrumentSurface}>
             <InteractiveStage
+              view={stageView}
               key={manifest.edition.id}
               snapshot={snapshot}
               getPreciseClock={getPreciseClock}
-              youtubeUrl={manifest.work.youtubeUrl}
+              youtubeUrl={guideVideo}
               exitButton={exitButton}
               onSeekTick={actions.seekToTick}
+              onInstrument={actions.setInstrument}
               onToggleMute={actions.toggleTrackMute}
               onPlayIfPaused={() => {
                 if (!snapshot.isPlaying) actions.playPause();
@@ -426,7 +496,8 @@ function WorkspacePlayer({
               ensembleFallback={
                 <BeginnerVisualGuide
                   snapshot={snapshot}
-                  youtubeUrl={manifest.work.youtubeUrl}
+                  youtubeUrl={guideVideo}
+                  onInstrument={actions.setInstrument}
                   loading={editionLoading}
                   onSelect={actions.showTracks}
                 />
@@ -523,12 +594,12 @@ function WorkspacePlayer({
           <div className={"flex min-h-[46px] shrink-0 items-center border-b border-[#eee4dd] " + (toolsPanelOpen ? (compactWorkspace ? "flex-wrap justify-between gap-2 px-3 py-2" : "justify-between gap-2 px-3") : "flex-col justify-center gap-1 py-2")}>
             <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
               {toolsPanelOpen ? <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#30231e]"><TuneRoundedIcon sx={{ fontSize: 17 }} />Partes y ajustes</h2> : null}
-              <button type="button" onClick={() => compactWorkspace ? setToolsPanelOpen(false) : setToolsPanelOpen((open) => !open)} aria-expanded={toolsPanelOpen} aria-label={compactWorkspace ? "Cerrar paneles" : toolsPanelOpen ? "Plegar menú de partes y ajustes" : "Abrir menú de partes y ajustes"} title={compactWorkspace ? "Cerrar paneles" : toolsPanelOpen ? "Plegar menú" : "Abrir menú"} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[#8d3f21] hover:bg-[#f4e7de] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8d3f21]">
-                {compactWorkspace ? <CloseRoundedIcon fontSize="small" /> : toolsPanelOpen ? <KeyboardArrowRightRoundedIcon /> : <><KeyboardArrowLeftRoundedIcon /><span className="sr-only">Partes y ajustes</span></>}
+              <button type="button" onClick={() => compactWorkspace ? setToolsPanelOpen(false) : toggleDesktopPanel("tools")} aria-controls="workspace-tools" aria-expanded={toolsPanelOpen} aria-label={compactWorkspace ? "Cerrar paneles" : toolsPanelOpen ? "Plegar menú de partes y ajustes" : "Abrir menú de partes y ajustes"} title={compactWorkspace ? "Cerrar paneles" : toolsPanelOpen ? "Plegar menú" : "Abrir menú"} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[#8d3f21] hover:bg-[#f4e7de] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8d3f21]">
+                {compactWorkspace ? <CloseRoundedIcon fontSize="small" /> : toolsPanelOpen ? <KeyboardArrowRightRoundedIcon /> : playerMode === "easy" ? <><TuneRoundedIcon /><span className={styles.edgeLabel}>Ajustes</span></> : <><KeyboardArrowLeftRoundedIcon /><span className="sr-only">Partes y ajustes</span></>}
               </button>
             </div>
             {compactWorkspace && toolsPanelOpen ? <WorkspacePanelSwitcher active="tools" onSelect={selectMobilePanel} /> : null}
-            {!toolsPanelOpen ? <span aria-hidden="true" className="hidden text-[10px] font-semibold tracking-[0.08em] text-[#806e65] [writing-mode:vertical-rl] lg:inline">Partes y ajustes</span> : null}
+            {!toolsPanelOpen && playerMode === "pro" ? <span aria-hidden="true" className="hidden text-[10px] font-semibold tracking-[0.08em] text-[#806e65] [writing-mode:vertical-rl] lg:inline">Partes y ajustes</span> : null}
           </div>
 
           <div aria-hidden={!toolsPanelOpen} className={"min-h-0 flex-1 divide-y divide-[#eee4dd] overflow-y-auto transition-[opacity,transform,visibility] duration-300 ease-in-out " + (toolsPanelOpen ? "visible translate-x-0 opacity-100" : "invisible pointer-events-none -translate-x-1 opacity-0")}>

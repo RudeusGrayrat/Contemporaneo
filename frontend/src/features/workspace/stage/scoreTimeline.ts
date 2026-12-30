@@ -15,6 +15,10 @@ export type TimelineNote = {
   midi: number;
   writtenMidi: number;
   isTied: boolean;
+  dynamic?: number;
+  finger?: number;
+  stroke?: number;
+  legato?: boolean;
   stringRow: number | null; // 0 = 1ra cuerda (mas aguda), N-1 = cuerda mas grave
   fret: number | null;
   authoritative: boolean;
@@ -38,6 +42,7 @@ export type TrackTimeline = {
   fretted: boolean;
   notes: TimelineNote[];
   measures: MeasureSummary[];
+  pedals?: { tick: number; down: boolean }[];
 };
 
 export type PreciseClockState = {
@@ -186,7 +191,7 @@ function solveIdiomaticPositions(
       }
     };
 
-    backtrack(0);
+    if (group.length <= strings.length) backtrack(0);
 
     if (!results.length) {
       // Fallback seguro sin repetir cuerda
@@ -278,6 +283,34 @@ function solveIdiomaticPositions(
   }
 }
 
+// Keep original pitches for audio and notation. Solve positions once per
+// change of tuning or transposition, never in the animation loop.
+export function practiceTimeline(source: TrackTimeline, track: PlayerTrack, transpose: number): TrackTimeline {
+  if (!track.practiceInstrument && (!transpose || !source.strings.length)) return source;
+  const kind = family(track);
+  const strings = track.practiceInstrument ? DEFAULT_STRINGS[kind] ?? [] : source.strings;
+  const fretted = kind === "guitar" || kind === "bass";
+  const notes = source.notes.map(n => ({
+    ...n, midi: n.midi + transpose,
+    finger: track.practiceInstrument || transpose ? undefined : n.finger,
+    writtenMidi: track.practiceInstrument ? n.midi + (kind === "clarinet" ? 2 : 0) : n.writtenMidi,
+    stringRow: null, fret: null, authoritative: false,
+  }));
+  solveIdiomaticPositions(notes, strings, fretted);
+  for (const note of notes) note.midi -= transpose;
+  return { ...source, kind, strings, fretted, notes };
+}
+
+export function isActiveNote(n: TimelineNote, tick: number) {
+  return n.startTick <= tick && tick < n.endTick;
+}
+
+// All notes at the exact next attack form one cue, including repeated pitches.
+export function nextAttack(notes: TimelineNote[], tick: number) {
+  const start = notes.find(n => n.startTick > tick)?.startTick;
+  return start === undefined ? [] : notes.filter(n => n.startTick === start);
+}
+
 export function compileScoreTimelines(
   score: NonNullable<AlphaTabApi["score"]>,
   tracksMeta: PlayerTrack[],
@@ -335,9 +368,17 @@ export function compileScoreTimelines(
         : defaultStrings;
 
     const rawNotes: TimelineNote[] = [];
+    const pedals: NonNullable<TrackTimeline["pedals"]> = [];
 
     track.staves.forEach((staff, staffIndex) => {
       staff.bars.forEach((bar, barIndex) => {
+        const measure = measures[barIndex];
+        if (measure) for (const pedal of bar.sustainPedals ?? []) {
+          pedals.push({
+            tick: measure.startTick + pedal.ratioPosition * (measure.endTick - measure.startTick),
+            down: pedal.pedalType !== 2,
+          });
+        }
         bar.voices.forEach((voice) => {
           voice.beats.forEach((beat) => {
             if (beat.isEmpty || beat.isRest) return;
@@ -383,6 +424,10 @@ export function compileScoreTimelines(
                 endMs,
                 midi,
                 writtenMidi,
+                dynamic: note.dynamics,
+                finger: note.leftHandFinger,
+                stroke: beat.pickStroke,
+                legato: !note.isStaccato && (beat.isLegatoOrigin || note.isSlurOrigin),
                 isTied: Boolean(note.isTieOrigin),
                 stringRow: row >= 0 ? row : null,
                 fret: row >= 0 ? note.fret : null,
@@ -406,6 +451,7 @@ export function compileScoreTimelines(
       strings,
       fretted,
       notes: rawNotes,
+      pedals: pedals.sort((a, b) => a.tick - b.tick),
       measures,
     };
   });
@@ -511,31 +557,31 @@ export function queryNotesInTimeWindow(
  */
 export function queryTrackOrbitStatus(
   timeline: TrackTimeline | undefined,
-  nowMs: number,
-): { active: TimelineNote[]; nextNote: TimelineNote | null } {
+  nowTick: number,
+): { active: TimelineNote[]; upcoming: TimelineNote[] } {
   if (!timeline || !timeline.notes.length) {
-    return { active: [], nextNote: null };
+    return { active: [], upcoming: [] };
   }
   const notes = timeline.notes;
   let lo = 0;
   let hi = notes.length - 1;
-  const floorStart = nowMs - 6000;
+  const floorStart = nowTick - 15360;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (notes[mid].startMs < floorStart) lo = mid + 1;
+    if (notes[mid].startTick < floorStart) lo = mid + 1;
     else hi = mid;
   }
 
   const active: TimelineNote[] = [];
-  let nextNote: TimelineNote | null = null;
+  const upcoming: TimelineNote[] = [];
   for (let i = lo; i < notes.length; i += 1) {
     const n = notes[i];
-    if (n.startMs <= nowMs && n.endMs >= nowMs - 40) {
+    if (isActiveNote(n, nowTick)) {
       active.push(n);
-    } else if (n.startMs > nowMs) {
-      nextNote = n;
-      break;
+    } else if (n.startTick > nowTick) {
+      if (upcoming.length && n.startTick !== upcoming[0].startTick) break;
+      upcoming.push(n);
     }
   }
-  return { active, nextNote };
+  return { active, upcoming };
 }

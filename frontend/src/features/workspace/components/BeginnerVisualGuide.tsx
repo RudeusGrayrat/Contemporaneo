@@ -11,8 +11,10 @@ import type {
   PlayerSnapshot,
   PlayerTrack as Track,
 } from "../player/AlphaTabPlayerController";
+import { guideTick } from "../player/AlphaTabPlayerController";
 import PartPicker, { partName } from "./PartPicker";
-import { captions, family, type Kind } from "./instrumentFamily";
+import InstrumentSelect, { type ChangeInstrument } from "./InstrumentSelect";
+import { captions, family } from "./instrumentFamily";
 import styles from "./guide.module.css";
 
 const names = [
@@ -83,7 +85,7 @@ function Keyboard({
 
 function stringsFor(kind: keyof typeof stringSets, track: Track) {
   return (kind === "guitar" || kind === "bass") &&
-    family(track) === kind &&
+    !track.practiceInstrument && family(track) === kind &&
     track.tuning.length >= 4 &&
     track.tuning.length <= 8
     ? track.tuning
@@ -101,7 +103,7 @@ function Strings({
   const id = useId().replace(/:/g, "");
   const strings = stringsFor(kind, track);
   const fretted = kind === "guitar" || kind === "bass";
-  const exact = fretted && family(track) === kind;
+  const exact = fretted && !track.practiceInstrument && family(track) === kind;
   const used = new Set<number>();
   const hits = [...notes]
     .sort(
@@ -523,15 +525,18 @@ const Card = memo(function Card({
   notes,
   shift,
   playing,
+  onInstrument,
+  ready,
 }: {
+  onInstrument: ChangeInstrument;
+  ready: boolean;
   track: Track;
   name: string;
   notes: Note[];
   shift: number;
   playing: boolean;
 }) {
-  const [view, setView] = useState<Kind | "auto">("auto");
-  const kind = view === "auto" ? family(track) : view;
+  const kind = family(track);
   const wind = kind === "flute" || kind === "clarinet";
   const labels = Array.from(
     new Set(notes.map((n) => pitch(wind ? n.writtenMidi : n.midi))),
@@ -547,21 +552,7 @@ const Card = memo(function Card({
     >
       <div className={styles.top}>
         <h3>{name}</h3>
-        <select
-          aria-label={"Guía de " + name}
-          title={view === "auto" ? "Guía automática · " + captions[family(track)] : "Cambiar guía de " + name}
-          value={view}
-          onChange={(e) => setView(e.target.value as Kind | "auto")}
-        >
-          <option value="auto">Auto</option>
-          {(["piano", "guitar", "notes"] as const)
-            .filter((v) => v !== family(track))
-            .map((v) => (
-              <option value={v} key={v}>
-                {captions[v]}
-              </option>
-            ))}
-        </select>
+        <InstrumentSelect track={track} onChange={onInstrument} disabled={!ready} />
       </div>
       <div className={styles.readout}>
         <span className={styles.pip} />
@@ -601,12 +592,14 @@ const Card = memo(function Card({
 export default function BeginnerVisualGuide({
   snapshot,
   onSelect,
+  onInstrument,
   youtubeUrl,
   loading,
   exitButton,
 }: {
   snapshot: PlayerSnapshot;
   onSelect: (indices: number[]) => void;
+  onInstrument: ChangeInstrument;
   youtubeUrl?: string | null;
   loading: boolean;
   exitButton?: React.ReactNode;
@@ -622,11 +615,12 @@ export default function BeginnerVisualGuide({
     transposeSemitones,
   } = snapshot;
   const [video, setVideo] = useState(false);
+  const preparing = guideTick(snapshot) < 0;
   const selected = tracks.filter(track => track.visible);
   const grouped = useMemo(
     () =>
-      tracks.map((t) => activeNotes.filter((n) => n.trackIndex === t.index)),
-    [tracks, activeNotes],
+      tracks.map((t) => preparing ? [] : activeNotes.filter((n) => n.trackIndex === t.index)),
+    [tracks, activeNotes, preparing],
   );
   const displayNames = useMemo(() => tracks.map(track => partName(track, tracks)), [tracks]);
   return (
@@ -667,6 +661,8 @@ export default function BeginnerVisualGuide({
                 key={track.index}
                 track={track}
                 name={displayNames[track.index]}
+                ready={isPlayerReady}
+                onInstrument={onInstrument}
                 notes={grouped[track.index]}
                 shift={transposeSemitones}
                 playing={isPlaying}

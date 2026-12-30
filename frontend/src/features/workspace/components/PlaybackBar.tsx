@@ -254,7 +254,7 @@ export default function PlaybackBar({ manifest, snapshot, actions }: Props) {
           <input aria-label="Volumen del metrónomo" type="range" min="0" max="3" step="0.05" value={snapshot.metronomeEnabled ? snapshot.metronomeVolume : 0}
             onChange={event => actions.setMetronomeVolume(Number(event.target.value))} />
         </label>
-        <button className={styles.switch} type="button" role="switch" aria-checked={snapshot.countInEnabled} onClick={actions.toggleCountIn}>Cuenta previa</button>
+        <button className={styles.switch} type="button" role="switch" aria-checked={snapshot.countInEnabled} onClick={actions.toggleCountIn} title="Un compás antes de la primera nota">Cuenta previa · 1 compás</button>
         <button type="button" className={styles.stop} onClick={actions.stop} disabled={!ready}>
           <StopRoundedIcon fontSize="small" />Detener reproducción
         </button>

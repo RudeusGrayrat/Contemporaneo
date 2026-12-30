@@ -14,7 +14,7 @@ const instruments = ["Cuerdas", "Piano", "Vientos", "Guitarra", "Cámara"];
 const works = [
   {
     slug: "contemporaneo-demo",
-    name: "Estudio Contemporaneo",
+    name: "Estudio Contemporáneo",
     info: "Guitarra clásica · Intermedio",
     bpm: 86,
     access: "Vista previa",
@@ -87,7 +87,7 @@ export default function Home() {
           <span className={styles.bars} aria-hidden="true"><i /><i /><i /><i /></span>
           <span>
             <small>Vista previa · violín</small>
-            <strong>La3 · 3.ª cuerda, traste 2</strong>
+            <strong>La3 · cuerda Sol, 1.ª posición</strong>
           </span>
           <ArrowOutwardRounded fontSize="small" />
         </Link>

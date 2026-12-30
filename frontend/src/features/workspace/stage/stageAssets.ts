@@ -154,3 +154,19 @@ export function roundRectPath(
   ctx.arcTo(x, y, x + w, y, radius);
   ctx.closePath();
 }
+
+// A separate outer ring keeps repeated attacks visible over an active note.
+export function drawNextRing(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.lineCap = "round";
+  ctx.setLineDash([0.15, 2 * Math.PI * radius / Math.max(7, Math.round(radius * 1.45)) - 0.15]);
+  ctx.strokeStyle = "#fff9ef";
+  ctx.lineWidth = 3.8;
+  ctx.stroke();
+  ctx.strokeStyle = "#883819";
+  ctx.lineWidth = 2.25;
+  ctx.stroke();
+  ctx.restore();
+}

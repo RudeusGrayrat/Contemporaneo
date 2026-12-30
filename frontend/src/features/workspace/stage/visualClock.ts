@@ -93,3 +93,43 @@ export function createVisualClock() {
     },
   };
 }
+
+// One frame and one interpolated tick for every surface of a player.
+// Sleep on pause. Transport updates and ResizeObserver wake it on demand.
+type ClockReader = () => PreciseClockState;
+type Draw = (clock: PreciseClockState, frame: VisualClockFrame) => void;
+const groups = new WeakMap<ClockReader, { wake: () => void; listeners: Set<Draw>; cancel: () => void }>();
+
+export function wakeStage(read: ClockReader) {
+  groups.get(read)?.wake();
+}
+
+export function observeStage(read: ClockReader, draw: Draw) {
+  let group = groups.get(read);
+  if (!group) {
+    const listeners = new Set<Draw>();
+    const visual = createVisualClock();
+    let raf = 0;
+    const wake = () => {
+      if (!raf) raf = requestAnimationFrame(render);
+    };
+    function render(time: number) {
+      raf = 0;
+      const clock = read();
+      const frame = visual.step(clock, time);
+      for (const listener of listeners) listener(clock, frame);
+      if (clock.isPlaying) wake();
+    }
+    group = { wake, listeners, cancel: () => cancelAnimationFrame(raf) };
+    groups.set(read, group);
+  }
+  group.listeners.add(draw);
+  group.wake();
+  return () => {
+    group.listeners.delete(draw);
+    if (!group.listeners.size) {
+      group.cancel();
+      groups.delete(read);
+    }
+  };
+}

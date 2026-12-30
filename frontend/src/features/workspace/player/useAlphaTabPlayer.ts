@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PracticeInstrument } from "../components/instrumentFamily";
+import { wakeStage } from "../stage/visualClock";
 import type { PreciseClockState } from "../stage/scoreTimeline";
 import {
   AlphaTabPlayerController,
@@ -49,8 +51,13 @@ export function useAlphaTabPlayer(sourceUrl: string, title: string, composer: st
     return controllerRef.current?.getPreciseClock() ?? EMPTY_CLOCK;
   }, []);
 
+  useEffect(() => {
+    wakeStage(getPreciseClock);
+  }, [getPreciseClock, snapshot]);
+
   const actions = useMemo(
     () => ({
+      setInstrument: (index: number, kind: PracticeInstrument | null) => controllerRef.current?.setInstrument(index, kind),
       showTracks: (indices: number[]) => controllerRef.current?.showTracks(indices),
       playPause: () => controllerRef.current?.playPause(),
       stop: () => controllerRef.current?.stop(),

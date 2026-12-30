@@ -7,10 +7,24 @@
   --surface-page: #fff9f4;
   --ink-primary: #201816;
   --accent-primary: #8d3f21;
+  --select-surface: #fffdfa;
+  --select-ink: #30231e;
+  --select-border: #d8c8bc;
+  --select-accent: #8d3f21;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 7.5 5 5 5-5' stroke='%238d3f21' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --scrollbar-thumb: #c3a99a;
   --scrollbar-thumb-hover: #a57964;
   --scrollbar-track: #f5eee9;
   background: var(--surface-page);
+}
+
+[data-theme="night"] {
+  color-scheme: dark;
+  --select-surface: #241713;
+  --select-ink: #f5eee5;
+  --select-border: #5a4035;
+  --select-accent: #eea480;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 7.5 5 5 5-5' stroke='%23eea480' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 * {
@@ -65,6 +79,45 @@ body {
 a {
   text-decoration: none;
 }
+
+select:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.85rem 0.5rem 0.85rem;
+  padding-inline-end: 2.25rem !important;
+  border: 1px solid var(--select-border);
+  border-radius: 0.75rem;
+  color: var(--select-ink);
+  background-color: var(--select-surface);
+  background-image: var(--select-chevron) !important;
+  background-position: right 0.85rem center !important;
+  background-repeat: no-repeat !important;
+  background-size: 0.9rem !important;
+  line-height: 1.25;
+  transition: border-color 150ms, box-shadow 150ms, background-color 150ms;
+}
+
+select:not([multiple]):enabled:hover {
+  border-color: var(--select-accent);
+}
+
+select:not([multiple]):focus-visible {
+  border-color: var(--select-accent);
+  outline: 3px solid color-mix(in srgb, var(--select-accent) 22%, transparent);
+  outline-offset: 2px;
+}
+
+select:not([multiple]):disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+select:not([multiple]) option {
+  color: var(--select-ink);
+  background-color: var(--select-surface);
+}
+
 .alphatab-score {
   width: 100%;
   min-width: 0;

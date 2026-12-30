@@ -694,48 +694,115 @@ export class CatalogService {
     const accessTier = filters.accessTier?.trim();
     const tag = filters.tag?.trim();
 
-    const works = await this.prisma.work.findMany({
-      where: {
-        status: "published",
-        visibility: "public",
-        ...(search
-          ? {
-              OR: [
-                { title: { contains: search, mode: "insensitive" } },
-                { composer: { contains: search, mode: "insensitive" } },
-                { instrument: { contains: search, mode: "insensitive" } },
-                { summary: { contains: search, mode: "insensitive" } },
-                { tags: { some: { tag: { name: { contains: search, mode: "insensitive" } } } } },
-              ],
-            }
-          : {}),
-        ...(instrument
-          ? {
-              OR: [
-                { instrument: { equals: instrument, mode: "insensitive" } },
-                { editions: { some: { status: "published", instrument: { equals: instrument, mode: "insensitive" } } } },
-              ],
-            }
-          : {}),
-        ...(level ? { level: { equals: level, mode: "insensitive" } } : {}),
-        ...(accessTier ? { accessTier: { equals: accessTier, mode: "insensitive" } } : {}),
-        ...(tag
-          ? {
-              tags: {
-                some: {
-                  tag: {
-                    OR: [
-                      { slug: { equals: tag, mode: "insensitive" } },
-                      { name: { equals: tag, mode: "insensitive" } },
-                    ],
-                  },
+    const normalizeKey = (value: string) =>
+      value
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+
+    const instrumentWhere: Prisma.WorkWhereInput | null = (() => {
+      if (!instrument) return null;
+      const key = normalizeKey(instrument);
+      const familyTerms: Record<string, string[]> = {
+        cuerdas: ["violin", "violín", "viola", "violonchelo", "cello", "cuerda"],
+        vientos: ["flauta", "clarinete", "oboe", "fagot", "viento"],
+        guitarra: ["guitarra"],
+        piano: ["piano", "teclado", "keyboard"],
+        camara: ["camara", "cámara", "ensamble", "sexteto", "cuarteto", "trio"],
+        ensamble: ["camara", "cámara", "ensamble", "sexteto", "cuarteto", "trio"],
+      };
+      const terms = familyTerms[key] ?? [instrument];
+      const orClauses: Prisma.WorkWhereInput[] = [];
+      for (const term of terms) {
+        orClauses.push(
+          { instrument: { contains: term, mode: "insensitive" } },
+          { editions: { some: { status: "published", instrument: { contains: term, mode: "insensitive" } } } },
+          {
+            editions: {
+              some: {
+                status: "published",
+                OR: [
+                  { instrumentEntity: { family: { contains: term, mode: "insensitive" } } },
+                  { parts: { some: { OR: [{ name: { contains: term, mode: "insensitive" } }, { instrument: { contains: term, mode: "insensitive" } }] } } },
+                ],
+              },
+            },
+          },
+        );
+      }
+      return { OR: orClauses };
+    })();
+
+    const levelVariants: string[] | null = (() => {
+      if (!level) return null;
+      const key = normalizeKey(level);
+      const map: Record<string, string[]> = {
+        beginner: ["beginner", "inicial", "principiante"],
+        inicial: ["beginner", "inicial", "principiante"],
+        principiante: ["beginner", "inicial", "principiante"],
+        intermediate: ["intermediate", "intermedio"],
+        intermedio: ["intermediate", "intermedio"],
+        advanced: ["advanced", "avanzado"],
+        avanzado: ["advanced", "avanzado"],
+        virtuoso: ["virtuoso"],
+        professional: ["professional", "profesional"],
+        profesional: ["professional", "profesional"],
+      };
+      return map[key] ?? [level];
+    })();
+
+    const andConditions: Prisma.WorkWhereInput[] = [];
+    if (search) {
+      andConditions.push({
+        OR: [
+          { title: { contains: search, mode: "insensitive" } },
+          { composer: { contains: search, mode: "insensitive" } },
+          { instrument: { contains: search, mode: "insensitive" } },
+          { summary: { contains: search, mode: "insensitive" } },
+          { tags: { some: { tag: { name: { contains: search, mode: "insensitive" } } } } },
+        ],
+      });
+    }
+    if (instrumentWhere) {
+      andConditions.push(instrumentWhere);
+    }
+
+    const pageSize = Math.min(48, Math.max(1, filters.pageSize ?? 12));
+    const requestedPage = Math.max(1, filters.page ?? 1);
+
+    const where: Prisma.WorkWhereInput = {
+      status: "published",
+      visibility: "public",
+      ...(andConditions.length ? { AND: andConditions } : {}),
+      ...(levelVariants ? { level: { in: levelVariants, mode: "insensitive" } } : {}),
+      ...(accessTier ? { accessTier: { equals: accessTier, mode: "insensitive" } } : {}),
+      ...(tag
+        ? {
+            tags: {
+              some: {
+                tag: {
+                  OR: [
+                    { slug: { equals: tag, mode: "insensitive" } },
+                    { name: { equals: tag, mode: "insensitive" } },
+                  ],
                 },
               },
-            }
-          : {}),
-      },
+            },
+          }
+        : {}),
+    };
+
+    const total = await this.prisma.work.count({ where });
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(requestedPage, totalPages);
+    const skip = (page - 1) * pageSize;
+
+    const works = await this.prisma.work.findMany({
+      where,
       orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-      take: 60,
+      skip,
+      take: pageSize,
       include: {
         owner: { select: { username: true, displayName: true } },
         composerEntity: true,
@@ -756,7 +823,17 @@ export class CatalogService {
         },
       },
     });
-    return { works };
+    return {
+      works,
+      pagination: {
+        page,
+        pageSize,
+        total,
+        totalPages,
+        hasNext: page < totalPages,
+        hasPrev: page > 1,
+      },
+    };
   }
 
   async publishedWorkDetail(slug: string, viewerUser: SafeUser | null) {
