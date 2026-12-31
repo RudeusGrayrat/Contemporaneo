@@ -1,8 +1,10 @@
 "use client";
 
+import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
+import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import VolumeOffRoundedIcon from "@mui/icons-material/VolumeOffRounded";
 import VolumeUpRoundedIcon from "@mui/icons-material/VolumeUpRounded";
-import { useMemo, useState, useRef, useEffect, type ReactNode } from "react";
+import { useCallback, useMemo, useState, useRef, useEffect, type ReactNode } from "react";
 import InstrumentIcon from "../components/InstrumentIcon";
 import InstrumentSelect, { type ChangeInstrument } from "../components/InstrumentSelect";
 import { captions, family, keyboardTimbreLabel, type Kind } from "../components/instrumentFamily";
@@ -42,29 +44,56 @@ export function Thumbnail({ kind, track }: { kind: Kind; track: PlayerTrack }) {
   return <img src={src} alt="" data-kind={kind} />;
 }
 
-const BUBBLE_SLOTS: Record<number, readonly (readonly [number, number])[]> = {
-  1: [[89, 25]],
+const ARC_SLOTS: Record<number, readonly (readonly [number, number])[]> = {
+  1: [[84, 24]],
   2: [
-    [10, 27],
-    [89, 27],
+    [14, 26],
+    [86, 26],
   ],
   3: [
-    [10, 28],
-    [77, 22],
-    [89.5, 29],
+    [14, 27],
+    [50, 19],
+    [86, 27],
   ],
   4: [
-    [8.5, 30],
-    [19.5, 21],
-    [78, 22],
-    [89.5, 30],
+    [11, 29],
+    [28, 20],
+    [72, 20],
+    [89, 29],
   ],
   5: [
-    [8.5, 32],
-    [19.5, 21.5],
-    [68, 24.5],
-    [79.5, 20.5],
-    [90.5, 29],
+    [10, 31],
+    [24, 21],
+    [50, 18],
+    [76, 21],
+    [90, 31],
+  ],
+};
+
+// Keep center-top clear when drums or grand piano occupy the upper middle area.
+const ARC_SLOTS_SIDE: Record<number, readonly (readonly [number, number])[]> = {
+  1: [[85, 25]],
+  2: [
+    [13, 25],
+    [87, 25],
+  ],
+  3: [
+    [12, 26],
+    [24, 19],
+    [86, 25],
+  ],
+  4: [
+    [12, 25],
+    [24, 20],
+    [76, 20],
+    [88, 25],
+  ],
+  5: [
+    [10, 29],
+    [20, 20],
+    [74, 19],
+    [84, 24],
+    [91, 31],
   ],
 };
 
@@ -277,10 +306,54 @@ export default function InteractiveStage({
   const activeSection = sections.findLast((section) => section.measure <= currentMeasure);
   const hero = useRef<HTMLDivElement>(null);
   const origin = useRef<DOMRect | null>(null);
+  const directionRef = useRef<-1 | 0 | 1>(0);
   const outgoing = useRef<{ index: number; layer: HTMLElement } | null>(null);
   const ensemble = stageMode === "ensemble";
   const duo = stageMode === "duo" && tracks.length > 1;
   const pro = guideLevel === "pro";
+
+  const focusTrack = useCallback(
+    (nextIndex: number, fromElement?: HTMLElement | null, dir: -1 | 0 | 1 = 0) => {
+      if (nextIndex === resolvedPrimaryIndex && stageMode === "focus") return;
+      const layer = hero.current?.querySelector<HTMLElement>("." + styles.photo);
+      if (layer && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        outgoing.current = {
+          index: resolvedPrimaryIndex,
+          layer: layer.cloneNode(false) as HTMLElement,
+        };
+      }
+      origin.current = fromElement ? fromElement.getBoundingClientRect() : null;
+      directionRef.current = dir;
+      setPrimaryIndex(nextIndex);
+      setStageMode("focus");
+    },
+    [resolvedPrimaryIndex, stageMode, setPrimaryIndex, setStageMode],
+  );
+
+  const primaryPos = Math.max(
+    0,
+    tracks.findIndex((t) => t.index === resolvedPrimaryIndex),
+  );
+  const prevTrack = tracks.length > 1 ? tracks[(primaryPos - 1 + tracks.length) % tracks.length] : null;
+  const nextTrack = tracks.length > 1 ? tracks[(primaryPos + 1) % tracks.length] : null;
+
+  useEffect(() => {
+    if (stageMode !== "focus" || tracks.length < 2) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (event.key === "ArrowLeft" && prevTrack) {
+        event.preventDefault();
+        focusTrack(prevTrack.index, null, -1);
+      } else if (event.key === "ArrowRight" && nextTrack) {
+        event.preventDefault();
+        focusTrack(nextTrack.index, null, 1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [stageMode, tracks.length, prevTrack, nextTrack, focusTrack]);
 
   useEffect(() => {
     const old = outgoing.current;
@@ -288,20 +361,30 @@ export default function InteractiveStage({
     if (!old) return;
     const stage = hero.current?.parentElement;
     const destination = stage?.querySelector('[data-index="' + old.index + '"]');
-    if (!stage || !destination || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!stage || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const layer = old.layer;
-    const to = destination.getBoundingClientRect();
-    const stageBox = stage.getBoundingClientRect();
-    const dx = to.x + to.width / 2 - stageBox.x - stageBox.width / 2;
-    const dy = to.y + to.height / 2 - stageBox.y - stageBox.height / 2;
     stage.appendChild(layer);
-    const motion = layer.animate(
-      [
-        { translate: "0 0", scale: 1, opacity: 0.9 },
-        { translate: dx + "px " + dy + "px", scale: 0.06, opacity: 0 },
-      ],
-      { easing: "cubic-bezier(.25,1,.33,1)", duration: 450, fill: "forwards" },
-    );
+    const motion = destination
+      ? (() => {
+          const to = destination.getBoundingClientRect();
+          const stageBox = stage.getBoundingClientRect();
+          const dx = to.x + to.width / 2 - stageBox.x - stageBox.width / 2;
+          const dy = to.y + to.height / 2 - stageBox.y - stageBox.height / 2;
+          return layer.animate(
+            [
+              { translate: "0 0", scale: 1, opacity: 0.9 },
+              { translate: dx + "px " + dy + "px", scale: 0.14, opacity: 0 },
+            ],
+            { easing: "cubic-bezier(.22,1,.36,1)", duration: 420, fill: "forwards" },
+          );
+        })()
+      : layer.animate(
+          [
+            { translate: "0 0", scale: 1, opacity: 0.8 },
+            { translate: "0 -36px", scale: 0.65, opacity: 0 },
+          ],
+          { easing: "cubic-bezier(.22,1,.36,1)", duration: 360, fill: "forwards" },
+        );
     motion.onfinish = () => layer.remove();
     return () => {
       motion.cancel();
@@ -312,19 +395,39 @@ export default function InteractiveStage({
   useEffect(() => {
     const el = hero.current;
     const from = origin.current;
+    const dir = directionRef.current;
     origin.current = null;
-    if (!el || !from || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const to = el.getBoundingClientRect();
-    const x = from.x + from.width / 2 - to.x - to.width / 2;
-    const y = from.y + from.height / 2 - to.y - to.height / 2;
-    const flight = el.animate(
-      [
-        { transform: "translate(" + x + "px," + y + "px) scale(.09)", opacity: 0.35 },
-        { transform: "none", opacity: 1 },
-      ],
-      { duration: 450, easing: "cubic-bezier(.25,1,.33,1)" },
-    );
-    return () => flight.cancel();
+    directionRef.current = 0;
+    if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (from) {
+      const to = el.getBoundingClientRect();
+      const x = from.x + from.width / 2 - to.x - to.width / 2;
+      const y = from.y + from.height / 2 - to.y - to.height / 2;
+      const flight = el.animate(
+        [
+          {
+            transform: "translate(" + x + "px," + y + "px) scale(.38) perspective(900px) rotateX(12deg)",
+            opacity: 0.35,
+          },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration: 460, easing: "cubic-bezier(.22,1,.36,1)" },
+      );
+      return () => flight.cancel();
+    }
+    if (dir !== 0) {
+      const slide = el.animate(
+        [
+          {
+            transform: "translate(" + dir * 110 + "px,-32px) scale(.72)",
+            opacity: 0.25,
+          },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration: 400, easing: "cubic-bezier(.22,1,.36,1)" },
+      );
+      return () => slide.cancel();
+    }
   }, [resolvedPrimaryIndex, ensemble, timeline?.kind]);
 
   if (!primary)
@@ -398,10 +501,7 @@ export default function InteractiveStage({
           type="button"
           className={styles.ensembleFocusBtn}
           aria-label={"Enfocar " + label}
-          onClick={() => {
-            setPrimaryIndex(track.index);
-            setStageMode("focus");
-          }}
+          onClick={(event) => focusTrack(track.index, event.currentTarget)}
         >
           <span className={styles.floorWave} aria-hidden="true" />
           <span className={styles.resonance}>
@@ -421,13 +521,14 @@ export default function InteractiveStage({
     );
   });
 
+  const arcTable = info.kind === "drums" || grand ? ARC_SLOTS_SIDE : ARC_SLOTS;
   const trackButtons = companions.map((track, index) => {
     const status = getTrackStatusInfo(track, timelines[track.index], snapshot, hasSolo);
     const label = track.practiceInstrument
       ? captions[status.kind] + " · " + partName(track, tracks)
       : partName(track, tracks);
     const arch = Math.abs(index - (companions.length - 1) / 2);
-    const slot = !ensemble && !compactOrbit ? BUBBLE_SLOTS[companions.length]?.[index] : undefined;
+    const slot = !ensemble && !compactOrbit ? arcTable[companions.length]?.[index] : undefined;
     return (
       <button
         key={track.index}
@@ -443,18 +544,7 @@ export default function InteractiveStage({
             ...(slot ? { "--bx": slot[0] + "%", "--by": slot[1] + "%" } : {}),
           } as React.CSSProperties
         }
-        onClick={(event) => {
-          const layer = hero.current?.querySelector<HTMLElement>("." + styles.photo);
-          if (layer && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            outgoing.current = {
-              index: primary.index,
-              layer: layer.cloneNode(false) as HTMLElement,
-            };
-          }
-          origin.current = event.currentTarget.getBoundingClientRect();
-          setPrimaryIndex(track.index);
-          setStageMode("focus");
-        }}
+        onClick={(event) => focusTrack(track.index, event.currentTarget)}
       >
         <span className={styles.resonance}>
           <Thumbnail kind={status.kind} track={track} />
@@ -485,7 +575,7 @@ export default function InteractiveStage({
                 setDiagrams(false);
               }}
             >
-              Ensamble
+              Escenario
             </button>
           </div>
         )}
@@ -543,6 +633,9 @@ export default function InteractiveStage({
               <ellipse cx="600" cy="395" rx="224" ry="112" />
             </svg>
             {ensembleNodes}
+            <p className={styles.arenaHint}>
+              Toca un instrumento para traerlo al frente · Toca su etiqueta para silenciar
+            </p>
           </div>
         )
       ) : duo ? (
@@ -615,6 +708,12 @@ export default function InteractiveStage({
         </div>
       ) : (
         <>
+          {tracks.length > 1 && (
+            <svg className={styles.focusArc} viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+              <ellipse cx="600" cy="360" rx="540" ry="205" />
+              <ellipse cx="600" cy="340" rx="390" ry="145" />
+            </svg>
+          )}
           <div ref={hero} className={styles.hero}>
             <InstrumentHeroStage
               key={primary.index + info.kind}
@@ -627,6 +726,30 @@ export default function InteractiveStage({
               label={name + " · Actual " + info.current + " · Siguiente " + info.next}
             />
           </div>
+          {prevTrack && nextTrack && (
+            <>
+              <button
+                type="button"
+                className={styles.carouselNav}
+                data-side="prev"
+                aria-label={"Instrumento anterior: " + partName(prevTrack, tracks)}
+                title={partName(prevTrack, tracks)}
+                onClick={() => focusTrack(prevTrack.index, null, -1)}
+              >
+                <ChevronLeftRoundedIcon />
+              </button>
+              <button
+                type="button"
+                className={styles.carouselNav}
+                data-side="next"
+                aria-label={"Siguiente instrumento: " + partName(nextTrack, tracks)}
+                title={partName(nextTrack, tracks)}
+                onClick={() => focusTrack(nextTrack.index, null, 1)}
+              >
+                <ChevronRightRoundedIcon />
+              </button>
+            </>
+          )}
           {!!companions.length && (
             <div
               className={styles.orbit}

@@ -1,5 +1,13 @@
 # Contemporáneo · Relevo de desarrollo
 
+## Carrusel en arco 3D y paso al frente (`Foco · Dúo · Escenario`) · Antigravity
+
+Sobre la rama `trabajo/continuar-pc-ae33ebc` (después de `537870f`):
+- **Arco espacial de fondo sin burbujas en `Foco`:** en [InteractiveStage.tsx](../frontend/src/features/workspace/stage/InteractiveStage.tsx) y [stage.module.css](../frontend/src/features/workspace/stage/stage.module.css), los instrumentos acompañantes en escritorio descansan sobre un arco semicircular con perspectiva suave (`rotateX(10deg)`), sombra de contacto en el piso, ondas de resonancia al sonar y atenuación terracota si están silenciados. Evitan el centro superior cuando `drums` o `piano-grand` están al frente (`ARC_SLOTS_SIDE`).
+- **Transición de carrusel "Paso al frente" + flechas y teclado:** al hacer clic en un acompañante del arco o de `Escenario`, o usar las flechas laterales `‹ ›` / teclas `←` `→`, el instrumento actual retrocede al fondo y el elegido avanza al frente (`460 ms`, respetando `prefers-reduced-motion`).
+- **HUD más claro:** tercer modo renombrado a **`Escenario`** (`Foco · Dúo · Escenario`), con pista discreta al pie (*"Toca un instrumento para traerlo al frente · Toca su etiqueta para silenciar"*) y arco elíptico SVG de fondo en `Foco`.
+- **Validación:** `playback-normalize` + `midi-to-musicxml` (`3/3`), `workspace.test.ts` (`15/15`), `frontend` `tsc --noEmit` (`0`), `eslint` (`0`), `backend` `tsc --noEmit` (`0`) y `npm run build` (`next build --webpack`).
+
 ## Convertidor real `.mid` → MusicXML 4.0 e Instrumentos en `/laboratorio-partituras` · Antigravity
 
 Sobre la rama `trabajo/continuar-pc-ae33ebc` (después de `5d491a5`):
