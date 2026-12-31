@@ -1,8 +1,10 @@
+import { isStandardMidi, midiToMusicXml } from "./midiToMusicXml";
+
 /**
  * AlphaTab needs staff tuning to interpret MusicXML string/fret annotations.
  * When it is absent, some imported string numbers become zero and produce
- * non-finite MIDI event times. Keep the written pitches and other notation,
- * but let the workspace suggest positions instead of assuming a tuning.
+ * non-finite MIDI event times. Also convert Standard MIDI Files (.mid) into
+ * MusicXML 4.0 in memory because AlphaTab 1.8.4 has no built-in SMF importer.
  * The original file and stored asset are never changed.
  */
 export function normalizeMusicXmlForPlayback(bytes: Uint8Array): {
@@ -10,6 +12,14 @@ export function normalizeMusicXmlForPlayback(bytes: Uint8Array): {
   partsWithoutTuning: number[];
   capoByPart: number[];
 } {
+  if (isStandardMidi(bytes)) {
+    const converted = midiToMusicXml(bytes);
+    return {
+      bytes: new TextEncoder().encode(converted.xml),
+      partsWithoutTuning: [],
+      capoByPart: [],
+    };
+  }
   const text = new TextDecoder().decode(bytes);
   if (!text.includes("score-partwise") || (!text.includes("technical") && !text.includes("capo"))) {
     return { bytes, partsWithoutTuning: [], capoByPart: [] };

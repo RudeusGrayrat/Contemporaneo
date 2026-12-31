@@ -1,5 +1,12 @@
 # Contemporáneo · Relevo de desarrollo
 
+## Convertidor real `.mid` → MusicXML 4.0 e Instrumentos en `/laboratorio-partituras` · Antigravity
+
+Sobre la rama `trabajo/continuar-pc-ae33ebc` (después de `5d491a5`):
+- **Convertidor cliente cero-dependencias [midiToMusicXml.ts](../frontend/src/features/workspace/player/midiToMusicXml.ts):** como AlphaTab 1.8.4 no trae importador SMF nativo, `midiToMusicXml` convierte archivos `.mid`/`.midi` (SMF Type 0 y Type 1, incluidos los exportados desde Basic Pitch o Klang.io) a MusicXML 4.0 limpio sin `<!DOCTYPE>`, con tempo, compás, running status, separación por canal, acordes (`<chord/>`), clave automática (Sol/Fa) y batería en canal 10 (`<unpitched>`). También integrado en `normalizeMusicXmlForPlayback`.
+- **`ScoreLab.tsx` (`/laboratorio-partituras`):** el Paso 2 ahora inicia en el escenario interactivo **`Instrumentos | Partitura`** (`InteractiveStage` con `Foco · Dúo · Ensamble`, batería interactiva, bajo eléctrico, guitarra con capo manual 0–12 y `FluidR3Mono GM / Sonivox GM`), incluye **Audio local de referencia (`.wav/.mp3/.ogg/.m4a`, 100 % en cliente)** sincronizado con play/pausa/velocidad/posición y botón *Solo audio local*, y ofrece **Descargar `.musicxml`** al importar un `.mid`.
+- **Validación:** `midi-to-musicxml.test.cjs` (`1/1`, cargado en AlphaTab con 2 pistas, acorde de 3 notas, batería canal 10 y 112 BPM), `playback-normalize.test.cjs` (`2/2`), `workspace.test.ts` (`15/15`), `frontend` `tsc --noEmit` (`0`), `eslint` (`0`), `backend` `tsc --noEmit` (`0`) y `npm run build` (`next build --webpack`).
+
 ## Batería interactiva, bajo eléctrico, capo manual, Foco·Dúo·Ensamble, `.gp/.mxl/.mid` y audio local · Antigravity
 
 Sobre la rama `trabajo/continuar-pc-ae33ebc`:

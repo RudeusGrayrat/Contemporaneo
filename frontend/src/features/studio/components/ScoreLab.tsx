@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useAlphaTabPlayer } from "@/features/workspace/player/useAlphaTabPlayer";
+import { midiToMusicXml } from "@/features/workspace/player/midiToMusicXml";
+import BeginnerVisualGuide from "@/features/workspace/components/BeginnerVisualGuide";
+import InteractiveStage, { useStageView } from "@/features/workspace/stage/InteractiveStage";
 import MasterVolume from "@/features/workspace/components/MasterVolume";
 
 import FileUploadOutlinedIcon from "@mui/icons-material/FileUploadOutlined";
@@ -58,6 +61,7 @@ type Score = {
   parts: number;
   measures: number;
   localOnly?: boolean;
+  convertedFromMidi?: boolean;
 };
 type Details = {
   title: string;
@@ -115,11 +119,32 @@ async function post<T>(path: string, body?: FormData | string): Promise<T> {
   return result as T;
 }
 
-const LOCAL_PRACTICE_EXT = /\.(mxl|gp|gp3|gp4|gp5|gpx|gp7|mid|midi)$/i;
+const LOCAL_PRACTICE_EXT = /\.(mxl|gp|gp3|gp4|gp5|gpx|gp7)$/i;
+const MIDI_EXT = /\.(mid|midi)$/i;
 
 async function readFile(file: File, example?: Example) {
   if (!file.size || file.size > 20 * 1024 * 1024) {
     throw new Error("Elige un archivo musical de hasta 20 MB.");
+  }
+  if (MIDI_EXT.test(file.name)) {
+    const cleanName = file.name.replace(MIDI_EXT, "");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const converted = midiToMusicXml(bytes, cleanName);
+    const score: Score = {
+      name: cleanName + ".musicxml",
+      blob: new Blob([converted.xml], { type: "application/xml" }),
+      parts: converted.parts,
+      measures: converted.measures,
+      convertedFromMidi: true,
+    };
+    const details = {
+      ...empty,
+      title: cleanName.slice(0, 140),
+      credit: "Importado desde MIDI",
+      instrument: converted.parts > 1 ? "Ensamble" : "Instrumento",
+      summary: "Convertido automáticamente desde MIDI en tu navegador.",
+    };
+    return { score, details };
   }
   if (LOCAL_PRACTICE_EXT.test(file.name)) {
     const cleanName = file.name.replace(LOCAL_PRACTICE_EXT, "");
@@ -135,7 +160,7 @@ async function readFile(file: File, example?: Example) {
       title: cleanName.slice(0, 140),
       credit: "Práctica local",
       instrument: "Ensamble",
-      summary: "Archivo abierto solo en tu navegador (Guitar Pro / MIDI / MXL).",
+      summary: "Archivo abierto solo en tu navegador (Guitar Pro / MXL).",
     };
     return { score, details };
   }
@@ -289,26 +314,68 @@ async function draftOperation(
 
 function Preview({
   url,
+  scoreName,
   title,
   credit,
   localOnly,
+  convertedFromMidi,
   onNext,
   onBack,
   replacing,
 }: {
   url: string;
+  scoreName: string;
   title: string;
   credit: string;
   localOnly?: boolean;
+  convertedFromMidi?: boolean;
   onNext: () => void;
   onBack: () => void;
   replacing: boolean;
 }) {
-  const { containerRef, scrollRef, snapshot, actions } = useAlphaTabPlayer(
+  const { containerRef, scrollRef, snapshot, getPreciseClock, actions } = useAlphaTabPlayer(
     url,
     title,
     credit,
   );
+  const stageView = useStageView();
+  const [viewMode, setViewMode] = useState<"instruments" | "score">("instruments");
+  const [localAudio, setLocalAudio] = useState<{
+    url: string;
+    name: string;
+    volume: number;
+    synthBackup: number | null;
+  } | null>(null);
+  const localAudioRef = useRef<HTMLAudioElement>(null);
+  const lastSyncRef = useRef(0);
+
+  useEffect(() => {
+    const audioUrl = localAudio?.url;
+    return () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+    };
+  }, [localAudio?.url]);
+
+  useEffect(() => {
+    const el = localAudioRef.current;
+    if (!el || !localAudio) return;
+    el.volume = Math.max(0, Math.min(1, localAudio.volume));
+    el.playbackRate = snapshot.playbackSpeed;
+    const targetSec = Math.max(0, snapshot.positionMs / 1000);
+    const now = performance.now();
+    if (Math.abs(el.currentTime - targetSec) > 0.25 && now - lastSyncRef.current > 180) {
+      lastSyncRef.current = now;
+      try {
+        el.currentTime = targetSec;
+      } catch {}
+    }
+    if (snapshot.isPlaying && !snapshot.countInBeat) {
+      if (el.paused) void el.play().catch(() => {});
+    } else if (!el.paused) {
+      el.pause();
+    }
+  }, [localAudio, snapshot.isPlaying, snapshot.countInBeat, snapshot.positionMs, snapshot.playbackSpeed]);
+
   return (
     <section className={box}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -317,12 +384,32 @@ function Preview({
             {title || "Escucha y revisa"}
           </h2>
           <p className="mt-1 text-sm text-[#68574f]">
-            {credit} · Vista previa con sonido sintetizado
+            {credit} · {convertedFromMidi ? "Convertido desde MIDI · " : ""}Vista previa con sonido sintetizado
           </p>
         </div>
-        <span className="rounded-full bg-[#f7ece4] px-3 py-1 text-xs font-bold text-[#8d3f21]">
-          Compás {snapshot.currentMeasure}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Modo de vista previa" className="inline-flex rounded-full border border-[#e4cbb9] bg-[#fff6ec] p-0.5 text-xs font-semibold">
+            <button
+              type="button"
+              aria-pressed={viewMode === "instruments"}
+              onClick={() => setViewMode("instruments")}
+              className={"rounded-full px-3 py-1.5 " + (viewMode === "instruments" ? "bg-[#8d3f21] text-white" : "text-[#7d371c]")}
+            >
+              Instrumentos
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "score"}
+              onClick={() => setViewMode("score")}
+              className={"rounded-full px-3 py-1.5 " + (viewMode === "score" ? "bg-[#8d3f21] text-white" : "text-[#7d371c]")}
+            >
+              Partitura
+            </button>
+          </div>
+          <span className="rounded-full bg-[#f7ece4] px-3 py-1 text-xs font-bold text-[#8d3f21]">
+            Compás {snapshot.currentMeasure}
+          </span>
+        </div>
       </div>
       <div className="my-4 flex flex-wrap items-center gap-3">
         <button
@@ -355,7 +442,85 @@ function Preview({
             ))}
           </select>
         </label>
+        <select
+          aria-label="Calidad de sonido"
+          className="rounded border border-[#d8c8bc] bg-white p-2 text-sm"
+          value={snapshot.soundFontProfile}
+          onChange={(e) => actions.setSoundFontProfile(e.target.value as "studio" | "light")}
+        >
+          <option value="studio">Estudio · FluidR3Mono GM</option>
+          <option value="light">Ligero · Sonivox GM</option>
+        </select>
         <MasterVolume value={snapshot.masterVolume} onChange={actions.setMasterVolume} />
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#ead8ca] bg-[#fffaf5] px-3 py-2 text-xs">
+        <label className="cursor-pointer rounded-lg border border-[#d8c8bc] bg-white px-3 py-1.5 font-semibold text-[#7d371c] hover:border-[#8d3f21]">
+          <span>{localAudio ? "Cambiar .wav / .mp3" : "Audio local (.wav / .mp3)"}</span>
+          <input
+            type="file"
+            accept="audio/*,.wav,.mp3,.ogg,.m4a"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              setLocalAudio((prev) => ({
+                url: URL.createObjectURL(file),
+                name: file.name,
+                volume: prev?.volume ?? 0.9,
+                synthBackup: prev?.synthBackup ?? null,
+              }));
+            }}
+          />
+        </label>
+        {localAudio ? (
+          <>
+            <audio ref={localAudioRef} src={localAudio.url} preload="auto" className="hidden" />
+            <span className="max-w-44 truncate font-semibold text-[#3d2d27]" title={localAudio.name}>
+              {localAudio.name}
+            </span>
+            <input
+              type="range"
+              aria-label="Volumen audio local"
+              min="0"
+              max="1"
+              step="0.05"
+              value={localAudio.volume}
+              onChange={(e) => setLocalAudio({ ...localAudio, volume: Number(e.target.value) })}
+              className="w-24 accent-[#8d3f21]"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (localAudio.synthBackup === null) {
+                  const prevMaster = snapshot.masterVolume;
+                  actions.setMasterVolume(0);
+                  setLocalAudio({ ...localAudio, synthBackup: prevMaster });
+                } else {
+                  actions.setMasterVolume(localAudio.synthBackup);
+                  setLocalAudio({ ...localAudio, synthBackup: null });
+                }
+              }}
+              className="rounded-lg border border-[#d8c8bc] bg-white px-2.5 py-1.5 font-semibold text-[#7d371c]"
+            >
+              {localAudio.synthBackup === null ? "Solo audio local" : "Restaurar MIDI"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (localAudio.synthBackup !== null) actions.setMasterVolume(localAudio.synthBackup);
+                setLocalAudio(null);
+              }}
+              className="font-semibold text-[#8d3f21] hover:underline"
+            >
+              Quitar
+            </button>
+          </>
+        ) : (
+          <span className="text-[#725f57]">
+            Opcional: escucha tu grabación real en paralelo (solo en tu navegador).
+          </span>
+        )}
       </div>
       <input
         className="mb-3 w-full accent-[#8d3f21]"
@@ -377,9 +542,53 @@ function Preview({
           {snapshot.error}
         </p>
       ) : null}
+      {viewMode === "instruments" && (
+        <div
+          className="relative flex h-[62vh] min-h-[480px] flex-col overflow-hidden rounded-xl border border-[#ead8ca] bg-cover bg-center"
+          style={
+            {
+              backgroundImage: "url('/workspace/estudio.webp')",
+              "--bg-panel": "#fffaf4",
+              "--bg-score": "#f6efe6",
+              "--ink-espresso": "#2f1b13",
+              "--ink-muted": "#725f57",
+              "--border-warm": "#e4cbb9",
+              "--accent-copper": "#9b4322",
+              "--accent-champagne": "#d8a66a",
+              "--player-space": "0px",
+            } as React.CSSProperties
+          }
+        >
+          <InteractiveStage
+            view={stageView}
+            snapshot={snapshot}
+            getPreciseClock={getPreciseClock}
+            onSeekTick={actions.seekToTick}
+            onInstrument={actions.setInstrument}
+            onCapo={actions.setTrackCapo}
+            onToggleMute={actions.toggleTrackMute}
+            onPlayIfPaused={() => {
+              if (!snapshot.isPlaying) actions.playPause();
+            }}
+            ensembleFallback={
+              <BeginnerVisualGuide
+                snapshot={snapshot}
+                onInstrument={actions.setInstrument}
+                loading={snapshot.phase === "loading"}
+                onSelect={actions.showTracks}
+              />
+            }
+          />
+        </div>
+      )}
       <div
         ref={scrollRef}
-        className="max-h-[55vh] min-h-48 overflow-auto rounded-lg border border-[#ead8ca] bg-white"
+        aria-hidden={viewMode === "instruments"}
+        className={
+          viewMode === "instruments"
+            ? "pointer-events-none fixed left-0 top-0 -z-10 h-[720px] w-[1000px] opacity-0"
+            : "max-h-[55vh] min-h-48 overflow-auto rounded-lg border border-[#ead8ca] bg-white"
+        }
       >
         <div ref={containerRef} className="alphatab-score" />
         {snapshot.credits.length > 0 && <footer className="space-y-1 px-5 pb-6 pt-4 text-center text-xs leading-5 text-[#725f57]">{snapshot.credits.map((credit,i)=><p key={i}>{credit}</p>)}</footer>}
@@ -397,9 +606,16 @@ function Preview({
         </div>
       ) : null}
       <div className="mt-5 flex flex-wrap justify-between gap-3">
-        <button className={secondary} onClick={onBack}>
-          {replacing ? "Volver a revisión" : "Cambiar archivo"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button className={secondary} onClick={onBack}>
+            {replacing ? "Volver a revisión" : "Cambiar archivo"}
+          </button>
+          {convertedFromMidi && (
+            <a href={url} download={scoreName} className={secondary}>
+              Descargar .musicxml
+            </a>
+          )}
+        </div>
         {localOnly ? (
           <span className="rounded-xl border border-[#e4cbb9] bg-[#fff6ec] px-4 py-3 text-xs font-semibold text-[#7d371c]">
             Modo práctica local (para publicar en Studio exporta a .musicxml)
@@ -836,9 +1052,11 @@ export default function ScoreLab() {
         <Preview
           key={url}
           url={url}
+          scoreName={score.name}
           title={title}
           credit={credit}
           localOnly={score.localOnly}
+          convertedFromMidi={score.convertedFromMidi}
           onNext={() => go(remote ? 4 : 3)}
           onBack={() => {
             if (remote) go(4);
