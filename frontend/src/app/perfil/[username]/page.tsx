@@ -7,10 +7,24 @@ import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import RateReviewOutlinedIcon from "@mui/icons-material/RateReviewOutlined";
 import VerifiedOutlinedIcon from "@mui/icons-material/VerifiedOutlined";
-import { formatAccessTier } from "@/features/catalog/catalogHelpers";
+import { Cormorant_Garamond } from "next/font/google";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, use, useEffect, useState } from "react";
+import {
+  formatAccessTier,
+  formatComposer,
+  formatInstrument,
+  formatLevel,
+  formatPriceUsd,
+} from "@/features/catalog/catalogHelpers";
+import styles from "./perfil.module.css";
+
+const editorialSerif = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-editorial",
+});
 
 type PublicProfileData = {
   username: string;
@@ -143,163 +157,210 @@ export default function PublicProfilePage({
     };
   }, [username]);
 
+  const isCreator = Boolean(
+    profile && (profile.roles.includes("creator") || profile.roles.includes("admin")),
+  );
+
   return (
-    <main className="min-h-screen bg-[#fff9f4] px-6 pb-24 pt-28 text-[#201816] lg:px-10">
-      <div className="mx-auto max-w-6xl">
-        <Link
-          href="/comunidad"
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#8d3f21] hover:underline"
-        >
+    <main className={`${styles.page} ${editorialSerif.variable}`}>
+      <div className={styles.shell}>
+        <Link href="/comunidad" className={styles.backLink}>
           <ArrowBackRoundedIcon sx={{ fontSize: 16 }} />
           Volver a la comunidad
         </Link>
 
         {loading ? (
-          <div className="mt-6 h-72 animate-pulse rounded-3xl border border-[#ead8ca] bg-white/80" />
+          <div className={styles.skeleton} />
         ) : error || !profile ? (
-          <div className="mt-6 rounded-3xl border border-[#ead8ca] bg-white p-10 text-center shadow-sm">
-            <h1 className="font-serif text-3xl font-bold">Perfil no encontrado</h1>
-            <p className="mt-2 text-sm text-[#68574f]">{error || "No existe un músico registrado con ese identificador."}</p>
+          <div className={styles.notFoundCard}>
+            <h1 className={styles.displayName}>Perfil no encontrado</h1>
+            <p className="mt-2 text-sm text-[#6b584d]">
+              {error || "No existe un músico registrado con ese identificador."}
+            </p>
           </div>
         ) : (
-          <div className="mt-6 space-y-8">
-            <section className="rounded-3xl border border-[#ead8ca] bg-white p-8 shadow-sm sm:p-10">
-              <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
-                <div className="grid h-20 w-20 shrink-0 place-items-center rounded-3xl bg-[#241814] font-serif text-3xl font-bold text-[#f3cbb4]">
+          <>
+            <section className={styles.dossierCard}>
+              <div className={styles.headerLayout}>
+                <div className={styles.monogram}>
                   {profile.displayName.slice(0, 1).toUpperCase()}
                 </div>
+
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h1 className="font-serif text-4xl font-bold text-[#201816]">{profile.displayName}</h1>
-                      {(profile.roles.includes("creator") || profile.roles.includes("admin")) ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#f7ece4] px-3 py-1 text-xs font-bold text-[#8d3f21]">
-                          <VerifiedOutlinedIcon sx={{ fontSize: 15 }} /> Creador verificado
+                  <div className={styles.nameRow}>
+                    <div className={styles.nameGroup}>
+                      <h1 className={styles.displayName}>{profile.displayName}</h1>
+                      {isCreator ? (
+                        <span className={styles.creatorBadge}>
+                          <VerifiedOutlinedIcon sx={{ fontSize: 14 }} />
+                          Creador verificado
                         </span>
                       ) : null}
                     </div>
+
                     {!profile.isOwnProfile ? (
                       <button
                         type="button"
                         disabled={followBusy}
                         onClick={() => void toggleFollow()}
-                        className={
-                          "inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition disabled:opacity-50 " +
-                          (profile.isFollowing
-                            ? "border border-[#78a882] bg-[#edf8ef] text-[#2f6a3a]"
-                            : "bg-[#8d3f21] text-white hover:bg-[#733217]")
-                        }
+                        className={profile.isFollowing ? styles.followingBtn : styles.primaryBtn}
                       >
                         <PersonAddAlt1RoundedIcon sx={{ fontSize: 16 }} />
-                        {profile.isFollowing ? "Siguiendo canal" : "Seguir gratis"}
+                        {profile.isFollowing ? "✓ Siguiendo canal" : "Seguir gratis"}
                       </button>
-                    ) : null}
-                  </div>
-                  <p className="mt-1 text-sm font-semibold text-[#7f6b61]">@{profile.username}</p>
-                  {profile.headline ? (
-                    <p className="mt-3 text-base font-semibold text-[#8d3f21]">{profile.headline}</p>
-                  ) : null}
-                  {profile.bio ? (
-                    <p className="mt-3 max-w-3xl whitespace-pre-line text-sm leading-7 text-[#554640]">{profile.bio}</p>
-                  ) : (
-                    <p className="mt-3 text-sm italic text-[#8a776d]">Este músico aún no ha añadido una biografía pública.</p>
-                  )}
-
-                  <div className="mt-5 flex flex-wrap items-center gap-4 text-xs font-semibold text-[#6b584f]">
-                    {profile.location ? (
-                      <span className="inline-flex items-center gap-1">
-                        <PlaceOutlinedIcon sx={{ fontSize: 15 }} className="text-[#8d3f21]" />
-                        {profile.location}
-                      </span>
-                    ) : null}
-                    {profile.websiteUrl ? (
-                      <a
-                        href={profile.websiteUrl.startsWith("http") ? profile.websiteUrl : `https://${profile.websiteUrl}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[#8d3f21] hover:underline"
-                      >
-                        <LanguageRoundedIcon sx={{ fontSize: 15 }} />
-                        Sitio web
-                      </a>
-                    ) : null}
-                    {Object.entries(profile.socialLinks || {}).map(([network, url]) =>
-                      url ? (
-                        <a
-                          key={network}
-                          href={url.startsWith("http") ? url : `https://${url}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded-full border border-[#e3d2c6] bg-[#fffaf6] px-3 py-1 capitalize text-[#6e3a23] hover:border-[#8d3f21]"
-                        >
-                          {network}
-                        </a>
-                      ) : null,
+                    ) : (
+                      <Link href="/mi-cuenta" className={styles.outlineBtn}>
+                        Editar perfil
+                      </Link>
                     )}
                   </div>
+
+                  <p className={styles.handle}>@{profile.username}</p>
+                  {profile.headline ? <p className={styles.headline}>{profile.headline}</p> : null}
+                  {profile.bio ? (
+                    <p className={styles.bio}>{profile.bio}</p>
+                  ) : (
+                    <p className={styles.bioEmpty}>
+                      Este músico aún no ha añadido una biografía pública.
+                    </p>
+                  )}
+
+                  {profile.location ||
+                  profile.websiteUrl ||
+                  Object.values(profile.socialLinks || {}).some(Boolean) ? (
+                    <div className={styles.metaLinks}>
+                      {profile.location ? (
+                        <span className="inline-flex items-center gap-1">
+                          <PlaceOutlinedIcon sx={{ fontSize: 15, color: "#933a20" }} />
+                          {profile.location}
+                        </span>
+                      ) : null}
+                      {profile.websiteUrl ? (
+                        <a
+                          href={
+                            profile.websiteUrl.startsWith("http")
+                              ? profile.websiteUrl
+                              : `https://${profile.websiteUrl}`
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          className={styles.inlineAction}
+                        >
+                          <LanguageRoundedIcon sx={{ fontSize: 15 }} />
+                          Sitio web
+                        </a>
+                      ) : null}
+                      {Object.entries(profile.socialLinks || {}).map(([network, url]) =>
+                        url ? (
+                          <a
+                            key={network}
+                            href={url.startsWith("http") ? url : `https://${url}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={styles.socialPill}
+                          >
+                            {network}
+                          </a>
+                        ) : null,
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               </div>
 
-              <div className="mt-8 grid grid-cols-2 gap-4 border-t border-[#f0e4db] pt-6 text-center sm:max-w-lg sm:grid-cols-4 sm:text-left">
-                <div>
-                  <strong className="block font-serif text-2xl font-bold">{profile.stats.followersCount ?? 0}</strong>
-                  <span className="text-xs text-[#78655b]">Seguidores</span>
+              <div className={styles.statsStrip}>
+                <div className={styles.statItem}>
+                  <strong className={styles.statValue}>{profile.stats.followersCount ?? 0}</strong>
+                  <span className={styles.statLabel}>Seguidores</span>
                 </div>
-                <div>
-                  <strong className="block font-serif text-2xl font-bold">{profile.stats.publishedWorks}</strong>
-                  <span className="text-xs text-[#78655b]">Obras publicadas</span>
+                <div className={styles.statItem}>
+                  <strong className={styles.statValue}>{profile.stats.publishedWorks}</strong>
+                  <span className={styles.statLabel}>Obras publicadas</span>
                 </div>
-                <div>
-                  <strong className="block font-serif text-2xl font-bold">{profile.stats.favoritesCount}</strong>
-                  <span className="text-xs text-[#78655b]">En su atril</span>
-                </div>
-                <div>
-                  <strong className="block font-serif text-2xl font-bold">{profile.stats.commentsCount}</strong>
-                  <span className="text-xs text-[#78655b]">Comentarios</span>
-                </div>
+                {profile.stats.favoritesCount > 0 ? (
+                  <div className={styles.statItem}>
+                    <strong className={styles.statValue}>{profile.stats.favoritesCount}</strong>
+                    <span className={styles.statLabel}>En su atril</span>
+                  </div>
+                ) : null}
+                {profile.stats.commentsCount > 0 ? (
+                  <div className={styles.statItem}>
+                    <strong className={styles.statValue}>{profile.stats.commentsCount}</strong>
+                    <span className={styles.statLabel}>Comentarios</span>
+                  </div>
+                ) : null}
               </div>
 
               {notice ? (
-                <p className="mt-5 rounded-xl border border-[#dfb89f] bg-[#fff6ef] px-4 py-3 text-xs font-semibold text-[#8d3f21]">
+                <p role="status" className={styles.notice}>
                   {notice}
                 </p>
               ) : null}
 
-              {!profile.isOwnProfile && (profile.roles.includes("creator") || profile.roles.includes("admin")) ? (
-                <details className="mt-6 rounded-2xl border border-[#ead8ca] bg-[#fffaf6] p-5">
-                  <summary className="inline-flex cursor-pointer list-none items-center gap-2 text-sm font-bold text-[#8d3f21]">
+              {!profile.isOwnProfile && isCreator ? (
+                <details className={styles.commissionBox}>
+                  <summary className={styles.commissionSummary}>
                     <RateReviewOutlinedIcon fontSize="small" />
-                    Encargar una canción o arreglo fácil a medida a {profile.displayName}
+                    Encargar una canción o arreglo a medida a {profile.displayName}
                   </summary>
-                  <form onSubmit={submitCustomOrder} className="mt-4 grid gap-3 sm:grid-cols-3">
-                    <label className="text-xs font-bold">
+                  <form onSubmit={submitCustomOrder} className={styles.commissionForm}>
+                    <label className={styles.fieldLabel}>
                       Canción u obra deseada
-                      <input name="songTitle" required minLength={2} placeholder="Ej. Tema de película en versión fácil" className="mt-1 h-10 w-full rounded-lg border border-[#d8c8bc] bg-white px-3 text-xs" />
+                      <input
+                        name="songTitle"
+                        required
+                        minLength={2}
+                        placeholder="Ej. Tema de película en versión fácil"
+                        className={styles.input}
+                      />
                     </label>
-                    <label className="text-xs font-bold">
+                    <label className={styles.fieldLabel}>
                       Instrumento
-                      <input name="instrument" required minLength={2} placeholder="Ej. Guitarra acústica" className="mt-1 h-10 w-full rounded-lg border border-[#d8c8bc] bg-white px-3 text-xs" />
+                      <input
+                        name="instrument"
+                        required
+                        minLength={2}
+                        placeholder="Ej. Guitarra acústica"
+                        className={styles.input}
+                      />
                     </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="text-xs font-bold">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className={styles.fieldLabel}>
                         Nivel deseado
-                        <select name="targetLevel" defaultValue="beginner" className="mt-1 h-10 w-full rounded-lg border border-[#d8c8bc] bg-white px-2 text-xs">
-                          <option value="beginner">Fácil / Principiante</option>
+                        <select name="targetLevel" defaultValue="beginner" className={styles.input}>
+                          <option value="beginner">Inicial</option>
                           <option value="intermediate">Intermedio</option>
                           <option value="advanced">Avanzado</option>
                         </select>
                       </label>
-                      <label className="text-xs font-bold">
+                      <label className={styles.fieldLabel}>
                         Presupuesto (USD)
-                        <input name="budgetUsd" type="number" min={5} max={500} defaultValue={15} className="mt-1 h-10 w-full rounded-lg border border-[#d8c8bc] bg-white px-2 text-xs" />
+                        <input
+                          name="budgetUsd"
+                          type="number"
+                          min={5}
+                          max={500}
+                          defaultValue={15}
+                          className={styles.input}
+                        />
                       </label>
                     </div>
-                    <label className="text-xs font-bold sm:col-span-2">
+                    <label className={`${styles.fieldLabel} md:col-span-2`}>
                       Indicaciones para el creador
-                      <input name="notes" required minLength={5} placeholder="Ej. Solo sé acordes básicos, me gustaría con tablatura sencilla..." className="mt-1 h-10 w-full rounded-lg border border-[#d8c8bc] bg-white px-3 text-xs" />
+                      <input
+                        name="notes"
+                        required
+                        minLength={5}
+                        placeholder="Ej. Solo sé acordes básicos, me gustaría con tablatura sencilla..."
+                        className={styles.input}
+                      />
                     </label>
                     <div className="flex items-end">
-                      <button type="submit" disabled={orderBusy} className="h-10 w-full rounded-lg bg-[#201816] px-4 text-xs font-bold text-white transition hover:bg-[#8d3f21] disabled:opacity-50">
+                      <button
+                        type="submit"
+                        disabled={orderBusy}
+                        className={`${styles.primaryBtn} w-full`}
+                      >
                         {orderBusy ? "Enviando..." : "Enviar encargo"}
                       </button>
                     </div>
@@ -308,49 +369,56 @@ export default function PublicProfilePage({
               ) : null}
             </section>
 
-            <section className="space-y-4">
-              <h2 className="font-serif text-3xl font-bold">
+            <section>
+              <p className={styles.eyebrow}>Repertorio del artista</p>
+              <h2 className={styles.sectionHeading}>
                 Catálogo publicado por {profile.displayName}
               </h2>
+
               {profile.works.length === 0 ? (
-                <p className="rounded-2xl border border-[#ead8ca] bg-white/80 p-6 text-sm text-[#68574f]">
+                <p className={styles.emptyPanel}>
                   Aún no tiene obras publicadas en el catálogo público.
                 </p>
               ) : (
-                <div className="grid gap-5 md:grid-cols-2">
-                  {profile.works.map((work) => (
-                    <article key={work.id} className="flex flex-col justify-between rounded-3xl border border-[#e7d6c9] bg-white p-6 shadow-sm">
-                      <div>
-                        <span className="rounded-full bg-[#f7ece4] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-[#8d3f21]">
-                          {work.instrument} · {formatAccessTier(work.accessTier).label}
-                        </span>
-                        <Link href={`/obra/${work.slug}`}>
-                          <h3 className="mt-3 font-serif text-2xl font-bold hover:text-[#8d3f21]">{work.title}</h3>
-                        </Link>
-                        <p className="mt-1 text-xs font-semibold text-[#8d3f21]">{work.composer}</p>
-                        <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#5f514c]">{work.summary}</p>
-                      </div>
-                      <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#f0e4db] pt-4">
-                        <Link
-                          href={`/workspace/${work.slug}`}
-                          className="inline-flex items-center gap-1.5 text-sm font-bold text-[#8d3f21] transition hover:underline"
-                        >
-                          <PlayArrowRoundedIcon sx={{ fontSize: 18 }} />
-                          Abrir estudio →
-                        </Link>
-                        <Link
-                          href={`/obra/${work.slug}`}
-                          className="inline-flex items-center justify-center rounded-xl border border-[#d8c8bc] px-4 py-2 text-xs font-bold text-[#5e4940] transition hover:border-[#8d3f21] hover:text-[#8d3f21]"
-                        >
-                          Ficha editorial
-                        </Link>
-                      </div>
-                    </article>
-                  ))}
+                <div className={styles.worksGrid}>
+                  {profile.works.map((work) => {
+                    const access = formatAccessTier(work.accessTier);
+                    const price = formatPriceUsd(work.priceCents);
+                    const metaPill = [
+                      formatInstrument(work.instrument),
+                      formatLevel(work.level),
+                      price && work.accessTier !== "free" ? `${access.label} · ${price}` : access.label,
+                    ].join(" · ");
+
+                    return (
+                      <article key={work.id} className={styles.workCard}>
+                        <div>
+                          <span className={styles.workBadge}>{metaPill}</span>
+                          <h3 className={styles.workTitle}>
+                            <Link href={`/obra/${work.slug}`} className={styles.workTitleLink}>
+                              {work.title}
+                            </Link>
+                          </h3>
+                          <p className={styles.workComposer}>{formatComposer(work.composer)}</p>
+                          <p className={styles.workSummary}>{work.summary}</p>
+                        </div>
+
+                        <div className={styles.workFooter}>
+                          <Link href={`/workspace/${work.slug}`} className={styles.inlineAction}>
+                            <PlayArrowRoundedIcon sx={{ fontSize: 18 }} />
+                            Abrir estudio →
+                          </Link>
+                          <Link href={`/obra/${work.slug}`} className={styles.outlineBtn}>
+                            Ficha editorial
+                          </Link>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               )}
             </section>
-          </div>
+          </>
         )}
       </div>
     </main>

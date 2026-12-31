@@ -1,6 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import styles from "./account.module.css";
 
 export default function AccessSettings() {
   const [info, setInfo] = useState<{
@@ -12,6 +14,7 @@ export default function AccessSettings() {
   }>();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+
   useEffect(() => {
     Promise.all(
       ["/api/auth/me", "/api/auth/access/options"].map((path) =>
@@ -30,6 +33,7 @@ export default function AccessSettings() {
       })
       .catch(() => setNote("No pudimos consultar los métodos de acceso."));
   }, []);
+
   async function verify() {
     setBusy(true);
     try {
@@ -45,6 +49,7 @@ export default function AccessSettings() {
       setBusy(false);
     }
   }
+
   async function changePassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -77,50 +82,64 @@ export default function AccessSettings() {
       setBusy(false);
     }
   }
-  const action = "rounded-xl border border-[#ddc5b3] px-4 py-2 hover:bg-[#fff7f2]";
+
   return (
-    <section className="mt-6 rounded-2xl border border-[#ead8ca] bg-white p-5">
-      <h2 className="font-serif text-xl font-bold">Acceso y pagos</h2>
-      <div className="mt-3 flex flex-wrap items-center gap-3 text-sm font-semibold text-[#8d3f21]">
+    <section className={styles.panel}>
+      <p className={styles.eyebrow}>Seguridad y facturación</p>
+      <h2 className={styles.panelHeading}>Acceso y pagos</h2>
+      <p className={styles.panelSub}>
+        Administra tu verificación de correo, vinculación de Google, contraseña e historial de
+        operaciones de prueba.
+      </p>
+
+      <div className={styles.securityActions}>
         {info?.emailVerified ? (
-          <span>Correo verificado</span>
-        ) : (
-          info?.mail && (
-            <button type="button" className={action} disabled={busy} onClick={verify}>
-              Verificar correo
-            </button>
-          )
-        )}
-        {info?.google &&
-          (info.googleLinked ? (
-            <span>Google vinculado</span>
+          <span className={styles.okPill}>✓ Correo verificado</span>
+        ) : info?.mail ? (
+          <button
+            type="button"
+            className={styles.outlineBtn}
+            disabled={busy}
+            onClick={verify}
+          >
+            Verificar correo
+          </button>
+        ) : null}
+
+        {info?.google ? (
+          info.googleLinked ? (
+            <span className={styles.okPill}>✓ Google vinculado</span>
           ) : (
-            <button
-              type="button"
-              className={action}
-              onClick={() => location.assign("/api/auth/google/start?link=1")}
+            // eslint-disable-next-line @next/next/no-html-link-for-pages
+            <a
+              className={styles.outlineBtn}
+              href="/api/auth/google/start?link=1"
             >
               Vincular Google
-            </button>
-          ))}
-        <Link className={action} href="/pago">
+            </a>
+          )
+        ) : null}
+
+        <Link className={styles.outlineBtn} href="/pago">
           Historial de pagos
         </Link>
-        {info?.isOwner && (
-          <Link className={action} href="/superadmin">
+
+        {info?.isOwner ? (
+          <Link className={styles.outlineBtn} href="/superadmin">
             Superadmin
           </Link>
-        )}
+        ) : null}
       </div>
-      <details className="mt-4 border-t border-[#e4d7cc] pt-3">
-        <summary className="cursor-pointer py-2 font-semibold text-[#8d3f21]">Cambiar contraseña</summary>
-        <form className="mt-3 grid gap-4 text-sm" onSubmit={changePassword}>
+
+      <details className={styles.passwordDetails}>
+        <summary className={styles.passwordSummary}>Cambiar contraseña</summary>
+        <form className={styles.passwordForm} onSubmit={changePassword}>
           {[
             ["currentPassword", "Contraseña actual"],
             ["password", "Contraseña nueva · mínimo 12 caracteres"],
             ["confirm", "Repite la contraseña nueva"],
           ].map(([name, label]) => (
-            <label key={name}>
+            <label key={name} className={styles.fieldLabel}>
               {label}
               <input
                 required
@@ -129,21 +148,27 @@ export default function AccessSettings() {
                 name={name}
                 minLength={name === "currentPassword" ? 8 : 12}
                 maxLength={256}
-                className="mt-2 block h-11 w-full rounded-lg border border-[#d8c3b3] px-3 text-base"
+                className={styles.input}
               />
             </label>
           ))}
-          <p>Al guardar, se cerrarán todas tus sesiones. Entra de nuevo con tu contraseña nueva.</p>
-          <button className="rounded-xl bg-[#8d3f21] px-5 py-3 font-semibold text-white" disabled={busy}>
-            {busy ? "Guardando…" : "Guardar y cerrar sesiones"}
-          </button>
+          <p className={styles.panelSub}>
+            Al guardar, se cerrarán todas tus sesiones activas. Entra de nuevo con tu contraseña
+            nueva.
+          </p>
+          <div>
+            <button className={styles.primaryBtn} disabled={busy}>
+              {busy ? "Guardando…" : "Guardar y cerrar sesiones"}
+            </button>
+          </div>
         </form>
       </details>
-      {note && (
-        <p role="status" className="mt-3 text-sm">
+
+      {note ? (
+        <p role="status" className={`${styles.statusSuccess} mt-4`}>
           {note}
         </p>
-      )}
+      ) : null}
     </section>
   );
 }

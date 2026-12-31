@@ -30,5 +30,7 @@ Rama aislada creada desde `e2bed83` sin tocar `frontend/src/features/workspace/`
 - Alineación editorial `U-05`: `/pago` alineado al estilo aprobado de `/pricing` (`pago.module.css` + `pago/page.tsx`) con banner explícito de `Modo prueba`.
 - Pulido quirúrgico UX/copy/links: tildes corregidas en `AuthForm.tsx`; `comunidad/page.tsx` apunta a `/studio` y oculta contadores en `0`; `conciertos/page.tsx` formateado limpiamente; `perfil/[username]/page.tsx` usa etiquetas en español, jerarquía más sobria y `useRouter().push()` (0 warnings ESLint); `AccountPanel.tsx` traduce roles/plan al español, aclara `Laboratorio MusicXML` y reduce competencia de botones en favoritos; leve mejora tipográfica en tarjetas Urtext de `/biblioteca`.
 - Validación: frontend `tsc = 0`, `eslint = 0` en todos los archivos tocados; rutas SSR y 14 endpoints BFF (públicos y autenticados) verificados en `:3002` con `200 OK` (y `307` en rutas privadas sin sesión). Pendiente: QA visual interactivo en Chrome (no había sesión Chrome con `DevToolsActivePort` activo en `sis-00058`).
+- Cierre aprobado (`U-03`, `U-04` y limpieza `frontend/public/`): eliminados 6 activos sin referencias (`9,518,604 B` / ~9.5 MB); unificados `/comunidad` (directorio + índice + notas/FAQ), `/conciertos` (Programa de Sala con `/hero-cello.webp`), `/perfil/[username]` (dossier editorial de artista) y `/mi-cuenta` (4 pestañas editoriales con `useSyncExternalStore` para hash y `AccessSettings` estilizado). Verificado `tsc = 0`, `eslint = 0` (0 warnings), SSR/auth `200 OK`, cero cambios en zonas de Codex.
+
 
 
