@@ -103,7 +103,7 @@ export default function CommunityPage() {
                 Completar mi perfil
               </Link>
               <Link
-                href="/laboratorio-partituras"
+                href="/studio"
                 className="rounded-xl border border-[#d8c8bc] bg-white px-5 py-3 text-sm font-bold text-[#201816] transition hover:border-[#8d3f21] hover:text-[#8d3f21]"
               >
                 Compartir una creación
@@ -213,14 +213,22 @@ export default function CommunityPage() {
                       <span className="text-xs font-semibold text-[#8d3f21]">{work.composer}</span>
                       <div className="mt-3 flex items-center justify-between text-[11px] text-[#78655c]">
                         <span>{work.instrument}</span>
-                        <span className="inline-flex items-center gap-3">
-                          <span className="inline-flex items-center gap-1">
-                            <BookmarkBorderRoundedIcon sx={{ fontSize: 13 }} /> {work._count.favorites}
+                        {work._count.favorites > 0 || work._count.comments > 0 ? (
+                          <span className="inline-flex items-center gap-3">
+                            {work._count.favorites > 0 ? (
+                              <span className="inline-flex items-center gap-1">
+                                <BookmarkBorderRoundedIcon sx={{ fontSize: 13 }} /> {work._count.favorites}
+                              </span>
+                            ) : null}
+                            {work._count.comments > 0 ? (
+                              <span className="inline-flex items-center gap-1">
+                                <ChatBubbleOutlineRoundedIcon sx={{ fontSize: 13 }} /> {work._count.comments}
+                              </span>
+                            ) : null}
                           </span>
-                          <span className="inline-flex items-center gap-1">
-                            <ChatBubbleOutlineRoundedIcon sx={{ fontSize: 13 }} /> {work._count.comments}
-                          </span>
-                        </span>
+                        ) : (
+                          <span className="font-semibold text-[#8d3f21]">Ver ficha →</span>
+                        )}
                       </div>
                     </Link>
                   ))}

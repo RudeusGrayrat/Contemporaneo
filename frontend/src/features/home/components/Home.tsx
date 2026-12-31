@@ -27,7 +27,7 @@ const works = [
     info: "Ensamble de cámara · Avanzado",
     bpm: 78,
     access: "Acceso libre",
-    image: "/violin_contemporaneo.png",
+    image: "/violin_contemporaneo.webp",
     position: "80% center",
   },
 ];
@@ -144,7 +144,7 @@ export default function Home() {
 
       <section className={styles.encounter}>
         <article className={styles.concertCard}>
-          <Image src="/hero-cello.png" alt="Detalle de un violonchelo iluminado en una sala de conciertos" fill sizes="(max-width: 800px) 100vw, 60vw" />
+          <Image src="/hero-cello.webp" alt="Detalle de un violonchelo iluminado en una sala de conciertos" fill sizes="(max-width: 800px) 100vw, 60vw" />
           <div className={styles.concertCopy}>
             <p className={styles.kicker}>En directo</p>
             <h2>Conciertos y encuentros</h2>

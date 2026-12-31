@@ -1,30 +1,52 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import Link from "next/link";
-import {
-  commerce,
-  eyebrow,
-  money,
-  panel,
-  primary,
-  secondary,
-  states,
-  when,
-  type Ticket,
-} from "@/lib/commerce";
 
-type Quote = Pick<Ticket, "kind" | "item" | "title" | "amountCents" | "currency"> & { paypal: boolean };
-const quoteUrl = (q: Quote | Ticket) => "/pago?tipo=" + q.kind + "&item=" + encodeURIComponent(q.item);
+import { Cormorant_Garamond } from "next/font/google";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { commerce, money, states, when, type Ticket } from "@/lib/commerce";
+import styles from "./pago.module.css";
+
+const editorialSerif = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-editorial",
+});
+
+type Quote = Pick<Ticket, "kind" | "item" | "title" | "amountCents" | "currency"> & {
+  paypal: boolean;
+};
+
+const quoteUrl = (q: Quote | Ticket) =>
+  "/pago?tipo=" + encodeURIComponent(q.kind) + "&item=" + encodeURIComponent(q.item);
+
+function statusClass(status: string): string {
+  switch (status) {
+    case "approved":
+      return styles.statusApproved;
+    case "pending":
+      return styles.statusPending;
+    case "declined":
+      return styles.statusDeclined;
+    case "failed":
+      return styles.statusFailed;
+    case "expired":
+      return styles.statusExpired;
+    default:
+      return styles.statusCancelled;
+  }
+}
+
 export default function Page() {
   return (
-    <main className="min-h-screen bg-[#faf4ee] px-4 pb-20 pt-28 text-[#30201a]">
-      <Suspense>
+    <main className={`${styles.page} ${editorialSerif.variable}`}>
+      <Suspense fallback={<div className={styles.shell}><p className={styles.loadingState}>Cargando…</p></div>}>
         <Payment />
       </Suspense>
     </main>
   );
 }
+
 function Payment() {
   const params = useSearchParams();
   return (
@@ -37,6 +59,7 @@ function Payment() {
     />
   );
 }
+
 function Flow({
   id,
   item,
@@ -53,6 +76,7 @@ function Flow({
   const [history, setHistory] = useState<Ticket[]>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
   useEffect(() => {
     let active = true;
     async function load() {
@@ -70,12 +94,13 @@ function Flow({
       }
     }
     load().catch((e) => {
-      if (active) setError(e.message);
+      if (active) setError(e instanceof Error ? e.message : "No se pudo cargar la operación.");
     });
     return () => {
       active = false;
     };
   }, [id, item, kind]);
+
   async function submit(action: string) {
     if (busy) return;
     setBusy(true);
@@ -93,23 +118,31 @@ function Flow({
         setOrder(await commerce<Ticket>("checkout/" + order.id, "POST", { action }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Revisa tu conexión.");
+      setError(e instanceof Error ? e.message : "Revisa tu conexión e inténtalo de nuevo.");
     } finally {
       setBusy(false);
     }
   }
+
   const detail = quote || order;
   const pending = order?.status === "pending";
   const sandbox = order?.provider === "paypal-sandbox";
+
   return (
-    <section className="mx-auto max-w-3xl">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className={eyebrow}>Contemporáneo · Pagos</p>
-        <Link className="text-sm font-semibold text-[#8d3f21]" href={item || id ? "/pago" : "/mi-cuenta"}>
-          {item || id ? "Ver historial" : "Mi cuenta"}
-        </Link>
+    <section className={styles.shell}>
+      <div className={styles.topBar}>
+        <p className={styles.eyebrow}>Contemporáneo · Simulador de pagos</p>
+        <div className={styles.topLinks}>
+          <Link className={styles.topLink} href="/pricing">
+            Planes
+          </Link>
+          <Link className={styles.topLink} href={item || id ? "/pago" : "/mi-cuenta"}>
+            {item || id ? "Ver historial" : "Mi cuenta"}
+          </Link>
+        </div>
       </div>
-      <h1 className="mb-6 mt-3 font-serif text-4xl font-bold">
+
+      <h1 className={styles.title}>
         {history
           ? "Historial de pruebas"
           : order
@@ -118,125 +151,192 @@ function Flow({
               : "Resultado de la prueba"
             : "Revisa tu pedido"}
       </h1>
-      <div className="mb-5 rounded-xl border border-[#dfbc9e] bg-[#ffefdc] px-5 py-4 text-sm text-[#65391d]">
-        <b>Entorno de prueba.</b> Puedes simular el pago sin cargos. Tu plan y el acceso a las obras seguirán igual.
+      <p className={styles.subtitle}>
+        {history
+          ? "Registro de operaciones simuladas y pruebas de Sandbox asociadas a tu cuenta."
+          : order
+            ? "Puedes consultar el estado de esta operación o iniciar una nueva simulación."
+            : "Comprueba el detalle antes de elegir el entorno de simulación."}
+      </p>
+
+      <div className={styles.sandboxBanner} role="note">
+        <span className={styles.sandboxBadge}>Modo prueba</span>
+        <span>
+          No se realiza ningún cargo real ni se solicitan datos bancarios. Puedes probar aprobaciones,
+          rechazos y cancelaciones sin afectar tu plan ni el acceso a las obras.
+        </span>
       </div>
-      {error && (
-        <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-900">
-          {error}{" "}
-          <Link className="underline" href="/pricing">
+
+      {error ? (
+        <p role="alert" className={styles.errorBanner}>
+          {error}
+          <Link className={styles.errorLink} href="/pricing">
             Volver a planes
           </Link>
         </p>
-      )}
-      {!detail && !history && !error && <p role="status">Cargando…</p>}
-      {history && (
-        <div className={panel}>
-          {!history.length && (
-            <p className="py-5">
-              Todavía no hay operaciones.{" "}
-              <Link href="/pricing" className="font-semibold text-[#8d3f21]">
-                Ver planes →
-              </Link>
-            </p>
-          )}
-          {history.map((t) => (
-            <Link
-              key={t.id}
-              href={"/pago?orden=" + t.id}
-              className="flex flex-wrap items-center justify-between gap-3 border-b border-[#efdfd3] py-4 last:border-0 hover:text-[#8d3f21]"
-            >
-              <div>
-                <b>{t.title}</b>
-                <p className="text-sm text-[#795a49]">
-                  {when(t.createdAt)} · {states[t.status]}
-                </p>
-              </div>
-              <b>{money(t.amountCents, t.currency)} →</b>
-            </Link>
-          ))}
+      ) : null}
+
+      {!detail && !history && !error ? (
+        <div className={styles.card}>
+          <p role="status" className={styles.loadingState}>
+            Cargando información del pedido…
+          </p>
         </div>
-      )}
-      {detail && (
-        <div className={panel}>
-          <p className={eyebrow}>
+      ) : null}
+
+      {history ? (
+        <div className={styles.card}>
+          {!history.length ? (
+            <div className={styles.emptyState}>
+              <p>Todavía no tienes operaciones de prueba registradas.</p>
+              <div className="mt-4 flex justify-center">
+                <Link href="/pricing" className={styles.primaryBtn}>
+                  Ver planes disponibles
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className={styles.historyList}>
+              {history.map((ticket) => (
+                <Link
+                  key={ticket.id}
+                  href={"/pago?orden=" + encodeURIComponent(ticket.id)}
+                  className={styles.historyRow}
+                >
+                  <div>
+                    <strong className={styles.historyTitle}>{ticket.title}</strong>
+                    <div className={styles.historyMeta}>
+                      <span className={`${styles.statusBadge} ${statusClass(ticket.status)}`}>
+                        {states[ticket.status] ?? ticket.status}
+                      </span>
+                      <span>{when(ticket.createdAt)}</span>
+                      <span>· {ticket.provider === "paypal-sandbox" ? "PayPal Sandbox" : "Simulador"}</span>
+                    </div>
+                  </div>
+                  <span className={styles.historyAmount}>
+                    {money(ticket.amountCents, ticket.currency)} →
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {detail ? (
+        <div className={styles.card}>
+          <p className={styles.eyebrow}>
             {detail.kind === "plan" ? "Membresía · Simulación de un mes" : "Obra individual"}
           </p>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-serif text-2xl font-bold">{detail.title}</h2>
-            <strong className="text-xl">{money(detail.amountCents, detail.currency)}</strong>
+          <div className={styles.orderHeader}>
+            <h2 className={styles.orderTitle}>{detail.title}</h2>
+            <strong className={styles.orderAmount}>
+              {money(detail.amountCents, detail.currency)}
+            </strong>
           </div>
-          <hr className="my-6 border-[#efdfd3]" />
-          {quote && (
-            <fieldset disabled={busy} className="space-y-4">
-              <legend className="text-lg font-semibold">Elige cómo probar el pago</legend>
-              <p className="text-sm text-[#755b50]">
-                Con el simulador podrás aprobar, rechazar o cancelar este pedido sin introducir datos
-                bancarios.
+
+          <hr className={styles.divider} />
+
+          {quote ? (
+            <fieldset disabled={busy} className={styles.fieldset}>
+              <legend className={styles.legend}>Elige cómo probar el pago</legend>
+              <p className={styles.helperText}>
+                Con el simulador local podrás aprobar, rechazar o cancelar este pedido al instante sin
+                salir de Contemporáneo.
               </p>
-              <div className="flex flex-wrap gap-3">
-                <button className={primary} onClick={() => submit("simulator")}>
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  onClick={() => submit("simulator")}
+                >
                   Continuar con el simulador
                 </button>
-                {quote.paypal && (
-                  <button className={secondary} onClick={() => submit("paypal-sandbox")}>
+                {quote.paypal ? (
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    onClick={() => submit("paypal-sandbox")}
+                  >
                     Abrir PayPal Sandbox ↗
                   </button>
-                )}
+                ) : null}
               </div>
             </fieldset>
-          )}
-          {order && (
+          ) : null}
+
+          {order ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong className="text-lg">{states[order.status]}</strong>
-                <span className="text-sm">
-                  {sandbox ? "PayPal Sandbox" : "Simulador"} · {when(order.createdAt)}
+              <div className={styles.metaRow}>
+                <span className={`${styles.statusBadge} ${statusClass(order.status)}`}>
+                  {states[order.status] ?? order.status}
+                </span>
+                <span className={styles.metaText}>
+                  {sandbox ? "PayPal Sandbox" : "Simulador local"} · {when(order.createdAt)}
                 </span>
               </div>
-              <p className="mt-2 break-all text-sm text-[#785746]">Pedido {order.id}</p>
+              <p className={styles.orderId}>Pedido {order.id}</p>
+
               {pending ? (
-                <fieldset disabled={busy} className="mt-6 flex flex-wrap gap-3">
-                  {sandbox && (
-                    <p className="w-full text-sm">
+                <fieldset disabled={busy} className={styles.fieldset}>
+                  {sandbox ? (
+                    <p className={`${styles.helperText} mt-4`}>
                       {cancelled
-                        ? "Saliste de PayPal. Confirma la cancelación de este pedido."
-                        : "Si ya autorizaste el pago en PayPal Sandbox, confirma aquí para terminar la prueba."}
+                        ? "Saliste de PayPal. Confirma la cancelación para cerrar este pedido."
+                        : "Si ya autorizaste la operación en PayPal Sandbox, confirma aquí para finalizar la prueba."}
                     </p>
-                  )}
-                  {(!sandbox || !cancelled) && (
-                    <button className={primary} onClick={() => submit("approve")}>
-                      {sandbox ? "Confirmar en Sandbox" : "Simular aprobación"}
+                  ) : null}
+                  <div className={styles.actions}>
+                    {(!sandbox || !cancelled) ? (
+                      <button
+                        type="button"
+                        className={styles.primaryBtn}
+                        onClick={() => submit("approve")}
+                      >
+                        {sandbox ? "Confirmar en Sandbox" : "Simular aprobación"}
+                      </button>
+                    ) : null}
+                    {!sandbox ? (
+                      <button
+                        type="button"
+                        className={styles.secondaryBtn}
+                        onClick={() => submit("decline")}
+                      >
+                        Simular rechazo
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      onClick={() => submit("cancel")}
+                    >
+                      Cancelar pedido
                     </button>
-                  )}
-                  {!sandbox && (
-                    <button className={secondary} onClick={() => submit("decline")}>
-                      Simular rechazo
-                    </button>
-                  )}
-                  <button className={secondary} onClick={() => submit("cancel")}>
-                    Cancelar pedido
-                  </button>
+                  </div>
                 </fieldset>
               ) : (
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <Link className={primary} href={order.kind === "plan" ? "/pricing" : "/biblioteca"}>
+                <div className={styles.actions}>
+                  <Link
+                    className={styles.primaryBtn}
+                    href={order.kind === "plan" ? "/pricing" : "/biblioteca"}
+                  >
                     Volver a {order.kind === "plan" ? "planes" : "la biblioteca"}
                   </Link>
-                  <Link className={secondary} href={quoteUrl(order)}>
+                  <Link className={styles.secondaryBtn} href={quoteUrl(order)}>
                     Nueva prueba
                   </Link>
                 </div>
               )}
             </>
-          )}
-          {busy && (
-            <p role="status" className="mt-4 text-sm">
-              Procesando…
+          ) : null}
+
+          {busy ? (
+            <p role="status" className={styles.processing}>
+              Procesando operación…
             </p>
-          )}
+          ) : null}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

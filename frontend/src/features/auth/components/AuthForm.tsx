@@ -131,14 +131,14 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
             {isRegister ? (
               <div className="grid gap-5 sm:grid-cols-2">
                 <label className="block text-sm font-semibold">
-                  Nombre artistico
+                  Nombre artístico
                   <span className="relative mt-2 block">
                     <PersonOutlineOutlinedIcon className="absolute left-4 top-1/2 z-10 -translate-y-1/2 text-[#9b4829]" fontSize="small" />
                     <input className={fieldClass} name="displayName" placeholder="Tu nombre" autoComplete="name" required />
                   </span>
                 </label>
                 <label className="block text-sm font-semibold">
-                  Usuario publico
+                  Usuario público
                   <span className="relative mt-2 block">
                     <AlternateEmailOutlinedIcon className="absolute left-4 top-1/2 z-10 -translate-y-1/2 text-[#9b4829]" fontSize="small" />
                     <input className={fieldClass} name="username" placeholder="usuario" autoComplete="username" required />
@@ -160,7 +160,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
             ) : null}
 
             <label className="block text-sm font-semibold">
-              Correo electronico
+              Correo electrónico
               <span className="relative mt-2 block">
                 <EmailOutlinedIcon className="absolute left-4 top-1/2 z-10 -translate-y-1/2 text-[#9b4829]" fontSize="small" />
                 <input className={fieldClass} name="email" placeholder="tu@email.com" type="email" autoComplete="email" required />
@@ -168,11 +168,11 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
             </label>
 
             <label className="block text-sm font-semibold">
-              Contrasena
+              Contraseña
               <span className="relative mt-2 block">
                 <LockOutlinedIcon className="absolute left-4 top-1/2 z-10 -translate-y-1/2 text-[#9b4829]" fontSize="small" />
                 <input className={fieldClass} name="password" placeholder="Mínimo 8 caracteres" type={showPassword ? "text" : "password"} minLength={8} autoComplete={isRegister ? "new-password" : "current-password"} required />
-                <button type="button" onClick={() => setShowPassword((visible) => !visible)} className="absolute right-4 top-1/2 -translate-y-1/2 text-[#675b55]" aria-label={showPassword ? "Ocultar contrasena" : "Mostrar contrasena"}>
+                <button type="button" onClick={() => setShowPassword((visible) => !visible)} className="absolute right-4 top-1/2 -translate-y-1/2 text-[#675b55]" aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}>
                   {showPassword ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}
                 </button>
               </span>
@@ -204,7 +204,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
       </div>
 
       <aside className="relative hidden min-h-screen overflow-hidden lg:block">
-        <Image src="/violin_contemporaneo.png" alt="Violonchelo de madera bajo una luz calida" fill priority sizes="52vw" className="object-cover object-[63%_50%]" />
+        <Image src="/violin_contemporaneo.webp" alt="Violonchelo de madera bajo una luz cálida" fill priority sizes="52vw" className="object-cover object-[63%_50%]" />
         <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(32,14,8,0.05),rgba(20,8,3,0.18))]" />
         <div className="absolute bottom-9 right-9 w-[340px] rounded-lg border border-white/20 bg-[#21130d]/80 p-7 text-white shadow-2xl backdrop-blur-md">
           <div className="flex gap-5">
@@ -212,8 +212,8 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
               <MusicNoteOutlinedIcon />
             </span>
             <div>
-              <h2 className="font-serif text-xl font-bold">La musica clasica te espera.</h2>
-              <p className="mt-3 text-sm leading-6 text-white/75">Explora, aprende y vive la musica como nunca antes.</p>
+              <h2 className="font-serif text-xl font-bold">La música clásica te espera.</h2>
+              <p className="mt-3 text-sm leading-6 text-white/75">Explora, aprende y vive la música como nunca antes.</p>
             </div>
           </div>
           <div className="mt-6 flex gap-5 pl-20">

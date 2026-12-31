@@ -58,7 +58,14 @@ export const canonicalInstruments: readonly CanonicalInstrumentProfile[] = [
   { id: "trombone", label: "Trombon", aliases: ["trombone", "trombon"], soundTokens: ["trombone"], preferredPrograms: [58], compatiblePrograms: [58, 60, 62], playableRange: [40, 72], comfortableRange: [43, 67], transposition: neutral() },
   { id: "tuba", label: "Tuba", aliases: ["tuba"], soundTokens: ["tuba"], preferredPrograms: [59], compatiblePrograms: [59, 62], playableRange: [28, 65], comfortableRange: [31, 58], transposition: neutral() },
   { id: "harp", label: "Arpa", aliases: ["orchestral harp", "harp", "arpa"], soundTokens: ["harp"], preferredPrograms: [47], compatiblePrograms: [47], playableRange: [24, 103], comfortableRange: [36, 96], transposition: neutral() },
+  { id: "electric-piano", label: "Piano electrico", aliases: ["electric piano", "rhodes", "wurlitzer", "piano electrico"], soundTokens: ["keyboard.piano.electric", "piano.electric"], preferredPrograms: [5, 6], compatiblePrograms: [5, 6, ...range(1, 8)], playableRange: [28, 103], comfortableRange: [36, 96], transposition: neutral() },
+  { id: "organ", label: "Organo", aliases: ["organ", "organo", "hammond"], soundTokens: ["keyboard.organ", "organ"], preferredPrograms: range(17, 21), compatiblePrograms: range(17, 22), playableRange: [24, 96], comfortableRange: [36, 91], transposition: neutral() },
   { id: "piano", label: "Piano", aliases: ["grand piano", "acoustic piano", "pianoforte", "piano"], soundTokens: ["keyboard.piano", "piano"], preferredPrograms: range(1, 8), compatiblePrograms: range(1, 8), playableRange: [21, 108], comfortableRange: [28, 103], transposition: neutral() },
+  { id: "vibraphone", label: "Vibrafono", aliases: ["vibraphone", "vibrafono", "vibes"], soundTokens: ["pitched-percussion.vibraphone", "mallet.vibraphone", "vibraphone"], preferredPrograms: [12], compatiblePrograms: [12, 13, 14], playableRange: [53, 89], comfortableRange: [53, 89], transposition: neutral() },
+  { id: "marimba", label: "Marimba", aliases: ["marimba"], soundTokens: ["pitched-percussion.marimba", "mallet.marimba", "marimba"], preferredPrograms: [13], compatiblePrograms: [13, 12, 14], playableRange: [36, 96], comfortableRange: [45, 96], transposition: neutral() },
+  { id: "xylophone", label: "Xilofono", aliases: ["xylophone", "xilofono"], soundTokens: ["pitched-percussion.xylophone", "mallet.xylophone", "xylophone"], preferredPrograms: [14], compatiblePrograms: [14, 13], playableRange: [65, 108], comfortableRange: [65, 103], transposition: { preferredTotals: [12], acceptedTotals: [12, 0], required: false } },
+  { id: "glockenspiel", label: "Glockenspiel", aliases: ["glockenspiel", "lira", "campanologo"], soundTokens: ["pitched-percussion.glockenspiel", "mallet.glockenspiel", "glockenspiel"], preferredPrograms: [10], compatiblePrograms: [10, 11], playableRange: [79, 108], comfortableRange: [79, 108], transposition: { preferredTotals: [24], acceptedTotals: [24, 12, 0], required: false } },
+  { id: "timpani", label: "Timbales", aliases: ["timpani", "timbales"], soundTokens: ["drum.timpani", "pitched-percussion.timpani", "timpani"], preferredPrograms: [48], compatiblePrograms: [48], playableRange: [38, 60], comfortableRange: [40, 57], transposition: neutral() },
   { id: "voice", label: "Voz", aliases: ["soprano voice", "alto voice", "tenor voice", "bass voice", "choir", "voice", "coro", "voz"], soundTokens: ["voice", "choir"], preferredPrograms: [53, 54, 55], compatiblePrograms: [53, 54, 55], playableRange: [36, 88], comfortableRange: [43, 81], transposition: neutral() },
   { id: "percussion", label: "Percusion", aliases: ["drum set", "drum kit", "percussion", "bateria", "percusion"], soundTokens: ["percussion", "drum"], preferredPrograms: [], compatiblePrograms: [], transposition: neutral(), percussion: true },
 ];
@@ -81,7 +88,10 @@ export function identifyCanonicalInstrument(
   const searchableSound = normalizeInstrumentText(instrumentSound ?? "");
   let best: { profile: CanonicalInstrumentProfile; score: number } | null = null;
 
+  const isPitchedPercussionSound = searchableSound.includes("pitched percussion");
+
   for (const profile of canonicalInstruments) {
+    if (profile.percussion && isPitchedPercussionSound) continue;
     let score = 0;
     for (const token of profile.soundTokens) {
       const normalized = normalizeInstrumentText(token);

@@ -9,14 +9,24 @@ import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsAc
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import Image from "next/image";
 import Link from "next/link";
-import {when,type Concert} from "@/lib/commerce";
-import { useEffect,useMemo,useState,useSyncExternalStore } from "react";
+import { when, type Concert } from "@/lib/commerce";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
-function getSaved(){try{return localStorage.getItem("ct.concerts")||"[]"}catch{return "[]"}}
-function subscribe(listener:()=>void){
- window.addEventListener("storage",listener);
- window.addEventListener("ct-concerts",listener);
- return ()=>{window.removeEventListener("storage",listener);window.removeEventListener("ct-concerts",listener)};
+function getSaved() {
+  try {
+    return localStorage.getItem("ct.concerts") || "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+function subscribe(listener: () => void) {
+  window.addEventListener("storage", listener);
+  window.addEventListener("ct-concerts", listener);
+  return () => {
+    window.removeEventListener("storage", listener);
+    window.removeEventListener("ct-concerts", listener);
+  };
 }
 
 const upcomingSessions = [
@@ -80,20 +90,38 @@ const formats = [
 ];
 
 export default function ConcertsPage() {
-  const saved=useSyncExternalStore(subscribe,getSaved,()=>"[]");
-  const interestedIds=useMemo<string[]>(()=>{try{const ids=JSON.parse(saved);return Array.isArray(ids)?ids:[]}catch{return []}},[saved]);
-  const [events,setEvents]=useState<Concert[]>([]);
-  const [unavailable,setUnavailable]=useState(false);
-  useEffect(()=>{
-    fetch("/api/memberships/events",{cache:"no-store"}).then(async r=>{
-      if(!r.ok)throw Error();
-      setEvents(await r.json());
-    }).catch(()=>setUnavailable(true));
-  },[]);
-  function toggleInterest(id:string){
-    const next=interestedIds.includes(id)?interestedIds.filter(i=>i!==id):[...interestedIds,id];
+  const saved = useSyncExternalStore(subscribe, getSaved, () => "[]");
+  const interestedIds = useMemo<string[]>(() => {
+    try {
+      const ids = JSON.parse(saved);
+      return Array.isArray(ids) ? ids : [];
+    } catch {
+      return [];
+    }
+  }, [saved]);
+  const [events, setEvents] = useState<Concert[]>([]);
+  const [unavailable, setUnavailable] = useState(false);
 
-    try{localStorage.setItem("ct.concerts",JSON.stringify(next));window.dispatchEvent(new Event("ct-concerts"))}catch{setUnavailable(true)}
+  useEffect(() => {
+    fetch("/api/memberships/events", { cache: "no-store" })
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        setEvents(await r.json());
+      })
+      .catch(() => setUnavailable(true));
+  }, []);
+
+  function toggleInterest(id: string) {
+    const next = interestedIds.includes(id)
+      ? interestedIds.filter((i) => i !== id)
+      : [...interestedIds, id];
+
+    try {
+      localStorage.setItem("ct.concerts", JSON.stringify(next));
+      window.dispatchEvent(new Event("ct-concerts"));
+    } catch {
+      setUnavailable(true);
+    }
   }
 
   return (
@@ -131,7 +159,7 @@ export default function ConcertsPage() {
 
             <div className="relative min-h-[280px] lg:min-h-full">
               <Image
-                src="/hero-cello.png"
+                src="/hero-cello.webp"
                 alt="Intérprete de cuerdas en sesión acústica"
                 fill
                 sizes="(min-width: 1024px) 42vw, 100vw"
@@ -154,18 +182,57 @@ export default function ConcertsPage() {
           ))}
         </div>
 
-        {unavailable&&<p role="status" className="mt-6">No pudimos cargar la agenda. Vuelve a intentarlo más tarde.</p>}
-        {events.length>0&&<section className="mt-10">
-         <h2 className="font-serif text-3xl font-bold">Agenda confirmada</h2>
-         <p className="mt-2 text-sm">Horas locales · Tus favoritos se guardan en este dispositivo.</p>
-         <div className="mt-5 grid gap-5 md:grid-cols-2">{events.map(e=><article key={e.id} className="rounded-2xl border border-[#e9d7c8] bg-white p-6 shadow-sm">
-          <time dateTime={e.startsAt} className="font-semibold text-[#8d3f21]">{when(e.startsAt)}</time>
-          <h3 className="mt-3 font-serif text-2xl font-bold">{e.title}</h3><p>{e.presenter}</p>
-          <div className="mt-5 flex flex-wrap items-center gap-4">
-          {e.link&&<a href={e.link} rel="noopener noreferrer" target="_blank" className="rounded-xl bg-[#8d3f21] px-4 py-3 font-bold text-white">Ver evento ↗</a>}
-          <button onClick={()=>toggleInterest(e.id)} className="font-bold text-[#8d3f21]" aria-pressed={interestedIds.includes(e.id)}>{interestedIds.includes(e.id)?"✓ Guardado":"Me interesa"}</button></div>
-         </article>)}</div>
-        </section>}
+        {unavailable ? (
+          <p
+            role="status"
+            className="mt-6 rounded-2xl border border-[#e3c8b2] bg-[#fbf1e6] px-5 py-3.5 text-sm text-[#6b3c21]"
+          >
+            No pudimos cargar la agenda en directo. Vuelve a intentarlo más tarde.
+          </p>
+        ) : null}
+
+        {events.length > 0 ? (
+          <section className="mt-10">
+            <h2 className="font-serif text-3xl font-bold">Agenda confirmada</h2>
+            <p className="mt-2 text-sm text-[#6b584e]">
+              Horas locales · Tus favoritos se guardan en este dispositivo.
+            </p>
+            <div className="mt-5 grid gap-5 md:grid-cols-2">
+              {events.map((e) => (
+                <article
+                  key={e.id}
+                  className="rounded-2xl border border-[#e9d7c8] bg-white p-6 shadow-sm"
+                >
+                  <time dateTime={e.startsAt} className="text-sm font-semibold text-[#8d3f21]">
+                    {when(e.startsAt)}
+                  </time>
+                  <h3 className="mt-3 font-serif text-2xl font-bold">{e.title}</h3>
+                  <p className="mt-1 text-sm text-[#5f514c]">{e.presenter}</p>
+                  <div className="mt-5 flex flex-wrap items-center gap-4">
+                    {e.link ? (
+                      <a
+                        href={e.link}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                        className="rounded-xl bg-[#8d3f21] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#733217]"
+                      >
+                        Ver evento ↗
+                      </a>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => toggleInterest(e.id)}
+                      className="text-sm font-bold text-[#8d3f21] hover:underline"
+                      aria-pressed={interestedIds.includes(e.id)}
+                    >
+                      {interestedIds.includes(e.id) ? "✓ Guardado" : "Me interesa"}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
         <div className="mt-14">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>

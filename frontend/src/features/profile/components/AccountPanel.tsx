@@ -35,6 +35,19 @@ type ProfileForm = {
 const inputClass =
   "mt-1.5 block w-full rounded-xl border border-[#d8c8bc] bg-white px-3.5 py-2.5 text-sm text-[#201816] outline-none transition focus:border-[#8d3f21] focus:ring-2 focus:ring-[#8d3f21]/10";
 
+const roleLabels: Record<string, string> = {
+  user: "Usuario",
+  member: "Miembro",
+  creator: "Creador",
+  admin: "Administrador",
+};
+
+const planLabels: Record<string, string> = {
+  free: "Gratis",
+  plus: "Plus",
+  pro: "Pro",
+};
+
 export default function AccountPanel() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
@@ -188,11 +201,11 @@ export default function AccountPanel() {
           <div className="mt-6 flex flex-wrap gap-2">
             {user.roles.map((role) => (
               <span key={role} className="rounded-full bg-[#f7ece4] px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-[#8d3f21]">
-                {role}
+                {roleLabels[role] ?? role}
               </span>
             ))}
             <span className="rounded-full border border-[#ead8ca] bg-[#fffdfb] px-3.5 py-1.5 text-xs font-semibold text-[#5f514c]">
-              Plan: {(user.subscriptionTier || "free").toUpperCase()}
+              Plan: {planLabels[user.subscriptionTier || "free"] ?? (user.subscriptionTier || "Gratis")}
             </span>
           </div>
 
@@ -208,8 +221,8 @@ export default function AccountPanel() {
                   El eje de producción es independiente de tu membresía de escucha. Como creador puedes publicar ediciones MusicXML verificadas.
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <Link href="/laboratorio-partituras" className="rounded-xl border border-[#d8c8bc] bg-white px-4 py-2.5 text-xs font-bold text-[#8d3f21] hover:bg-[#f7ece4]">
-                    Compartir creación
+                  <Link href="/laboratorio-partituras" className="rounded-xl border border-[#d8c8bc] bg-white px-4 py-2.5 text-xs font-bold text-[#6d4f40] transition hover:border-[#8d3f21] hover:text-[#8d3f21]">
+                    Laboratorio MusicXML
                   </Link>
                   {isCreator ? (
                     <Link
@@ -404,16 +417,16 @@ export default function AccountPanel() {
                   <h3 className="font-serif text-xl font-bold text-[#201816]">{work.title}</h3>
                   <p className="mt-1 text-xs font-semibold text-[#8d3f21]">{work.composer}</p>
                 </div>
-                <div className="mt-4 flex gap-2">
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#f0e4db] pt-3">
                   <Link
                     href={`/workspace/${work.slug}`}
-                    className="flex-1 rounded-lg bg-[#201816] px-3 py-2 text-center text-xs font-bold text-white transition hover:bg-[#382b27]"
+                    className="text-xs font-bold text-[#8d3f21] transition hover:underline"
                   >
-                    Abrir estudio
+                    Abrir estudio →
                   </Link>
                   <Link
                     href={`/obra/${work.slug}`}
-                    className="rounded-lg border border-[#d8c8bc] px-3 py-2 text-xs font-bold text-[#68574f] transition hover:border-[#8d3f21] hover:text-[#8d3f21]"
+                    className="rounded-lg border border-[#d8c8bc] px-3 py-1.5 text-xs font-bold text-[#68574f] transition hover:border-[#8d3f21] hover:text-[#8d3f21]"
                   >
                     Ficha
                   </Link>

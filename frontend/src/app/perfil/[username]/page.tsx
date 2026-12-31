@@ -7,7 +7,9 @@ import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import RateReviewOutlinedIcon from "@mui/icons-material/RateReviewOutlined";
 import VerifiedOutlinedIcon from "@mui/icons-material/VerifiedOutlined";
+import { formatAccessTier } from "@/features/catalog/catalogHelpers";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, use, useEffect, useState } from "react";
 
 type PublicProfileData = {
@@ -48,6 +50,7 @@ export default function PublicProfilePage({
   params: Promise<{ username: string }>;
 }) {
   const { username } = use(params);
+  const router = useRouter();
   const [profile, setProfile] = useState<PublicProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -66,7 +69,7 @@ export default function PublicProfilePage({
       });
       const payload = await res.json();
       if (res.status === 401) {
-        window.location.assign(`/login?next=/perfil/${encodeURIComponent(profile.username)}`);
+        router.push(`/login?next=/perfil/${encodeURIComponent(profile.username)}`);
         return;
       }
       if (!res.ok) throw new Error(payload.message || payload.error || "No se pudo actualizar seguimiento.");
@@ -108,7 +111,7 @@ export default function PublicProfilePage({
       });
       const payload = await res.json();
       if (res.status === 401) {
-        window.location.assign(`/login?next=/perfil/${encodeURIComponent(profile.username)}`);
+        router.push(`/login?next=/perfil/${encodeURIComponent(profile.username)}`);
         return;
       }
       if (!res.ok) throw new Error(payload.message || payload.error || "No se pudo enviar el encargo.");
@@ -318,8 +321,8 @@ export default function PublicProfilePage({
                   {profile.works.map((work) => (
                     <article key={work.id} className="flex flex-col justify-between rounded-3xl border border-[#e7d6c9] bg-white p-6 shadow-sm">
                       <div>
-                        <span className="rounded-full bg-[#f7ece4] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8d3f21]">
-                          {work.instrument} · {work.accessTier}
+                        <span className="rounded-full bg-[#f7ece4] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-[#8d3f21]">
+                          {work.instrument} · {formatAccessTier(work.accessTier).label}
                         </span>
                         <Link href={`/obra/${work.slug}`}>
                           <h3 className="mt-3 font-serif text-2xl font-bold hover:text-[#8d3f21]">{work.title}</h3>
@@ -327,17 +330,17 @@ export default function PublicProfilePage({
                         <p className="mt-1 text-xs font-semibold text-[#8d3f21]">{work.composer}</p>
                         <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#5f514c]">{work.summary}</p>
                       </div>
-                      <div className="mt-5 flex gap-2">
+                      <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#f0e4db] pt-4">
                         <Link
                           href={`/workspace/${work.slug}`}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#201816] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#8d3f21]"
+                          className="inline-flex items-center gap-1.5 text-sm font-bold text-[#8d3f21] transition hover:underline"
                         >
-                          <PlayArrowRoundedIcon sx={{ fontSize: 16 }} />
-                          Abrir estudio
+                          <PlayArrowRoundedIcon sx={{ fontSize: 18 }} />
+                          Abrir estudio →
                         </Link>
                         <Link
                           href={`/obra/${work.slug}`}
-                          className="inline-flex items-center justify-center rounded-xl border border-[#d8c8bc] px-4 py-2.5 text-xs font-bold text-[#5e4940] hover:border-[#8d3f21] hover:text-[#8d3f21]"
+                          className="inline-flex items-center justify-center rounded-xl border border-[#d8c8bc] px-4 py-2 text-xs font-bold text-[#5e4940] transition hover:border-[#8d3f21] hover:text-[#8d3f21]"
                         >
                           Ficha editorial
                         </Link>

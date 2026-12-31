@@ -740,19 +740,19 @@ export default function PublicCatalog() {
                   <div className="min-w-0">
                     <Link
                       href={`/obra/${work.slug}`}
-                      className="block truncate text-[13px] font-bold text-[#241612] transition hover:text-[#933a20]"
+                      className="block truncate text-[14px] font-bold text-[#241612] transition hover:text-[#933a20]"
                     >
                       {composerLabel} · {instLabel === "Ensamble de cámara" ? "Cámara" : instLabel}
                     </Link>
                     {metaLine ? (
-                      <p className="mt-0.5 truncate text-[11.5px] text-[#705d53] tabular-nums">{metaLine}</p>
+                      <p className="mt-0.5 truncate text-[12.5px] text-[#6d594e] tabular-nums">{metaLine}</p>
                     ) : null}
                     <Link
                       href={`/workspace/${work.slug}`}
-                      className="mt-1.5 inline-flex items-center gap-1 text-[11.5px] font-bold text-[#933a20] transition hover:gap-2"
+                      className="mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-bold text-[#933a20] transition hover:gap-2"
                     >
                       Abrir estudio
-                      <ArrowForwardRoundedIcon sx={{ fontSize: 13 }} />
+                      <ArrowForwardRoundedIcon sx={{ fontSize: 14 }} />
                     </Link>
                   </div>
 
