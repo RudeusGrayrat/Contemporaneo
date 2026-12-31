@@ -188,6 +188,9 @@ select:not([multiple]) option {
 .ct-nav-link:is([aria-current], :hover, :focus-visible)::after {
   transform: scaleX(1);
 }
+.ct-header .ct-nav-link:focus-visible {
+  outline: none;
+}
 .ct-header button[aria-expanded] {
   border-color: #8c776b;
 }

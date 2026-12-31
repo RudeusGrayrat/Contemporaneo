@@ -2,6 +2,7 @@ import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nest
 import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
 import { createReadStream, existsSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { Permission, PlatformRole, SafeUser } from "../../common/types/auth.types";
 import { rolePermissions } from "../../common/types/permissions.map";
@@ -251,7 +252,7 @@ export class PlaybackService {
 
     if (asset.storageProvider === "local") {
       const object = await this.storage.open(asset.storageKey);
-      return { ...asset, stream: object.stream, actualSize: object.size };
+      return { ...asset, stream: object.stream, actualSize: object.size, entityTag: '"' + asset.checksum + '"' };
     }
 
     const root = resolve(this.configService.getOrThrow<string>("app.playbackAssetRoot"));
@@ -263,10 +264,16 @@ export class PlaybackService {
       throw new NotFoundException("El archivo musical no esta disponible.");
     }
 
+    const metadata = await stat(absolutePath);
+    if (!metadata.isFile()) throw new NotFoundException("El archivo musical no esta disponible.");
+
     return {
       ...asset,
       stream: createReadStream(absolutePath),
-      actualSize: asset.sizeBytes,
+      actualSize: metadata.size,
+      // Legacy fixtures may have been replaced independently of their database metadata.
+      // This weak validator describes the file on disk; it is not an integrity check.
+      entityTag: `W/"${metadata.size.toString(16)}-${Math.trunc(metadata.mtimeMs).toString(16)}"`,
     };
   }
 

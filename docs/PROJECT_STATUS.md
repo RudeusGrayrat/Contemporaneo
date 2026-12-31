@@ -1,5 +1,9 @@
 # Contemporáneo · Relevo de desarrollo
 
+## Integración de Codex · rama de trabajo
+
+Sobre `trabajo/continuar-pc-ae33ebc` se restauraron los cambios locales: tamaño y validador HTTP de assets legacy, clasificación segura de percusión y calibración de la octava del violín. Las nueve pruebas de workspace pasaron, incluida la guitarra eléctrica; la prueba de regresión del asset legacy y TypeScript del backend también pasaron. El despliegue al VPS queda sujeto a comprobar el acceso y el estado real del servidor; no implica reset ni seed de producción. Pendiente: revisión visual y auditiva de guitarra eléctrica y pruebas móviles adicionales.
+
 Revisión documental del 30 de diciembre de 2026 en `main`, commit `ae33ebc`. Comprueba de nuevo la rama y los cambios locales al retomar.
 
 - Consulta [el tablero](TABLERO_MULTI_IA.md) para identificar la tarea, su responsable y sus archivos. [Estado y fases](ESTADO_Y_FASES.md) describe el producto.

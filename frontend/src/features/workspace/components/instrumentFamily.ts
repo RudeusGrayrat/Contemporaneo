@@ -24,6 +24,9 @@ export const practicePrograms = {
 export type PracticeInstrument = keyof typeof practicePrograms;
 
 export function family(track: Track): Kind {
+  // Percussion uses MIDI program numbers for drum kits, not pitched GM instruments.
+  // Until a dedicated drum visualization exists, avoid depicting it as a piano.
+  if (track.percussion) return "notes";
   if (track.practiceInstrument) return track.practiceInstrument;
   const n = clean(track.name);
   if (/contrabajo|double bass|kontrabass/.test(n)) return "bass";

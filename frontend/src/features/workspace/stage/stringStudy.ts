@@ -88,19 +88,12 @@ export function stringPoint(
       y: height * (0.5 + (362 - 381 + 40 * lane + ratio * (47 * lane - 25)) / 2172),
     };
   if (timeline.kind === "violin") {
-    if (fret === Infinity) {
-      return {
-        x: (width * 1690) / 2172,
-        y: (height * (180 + 54 * lane + 42 * lane * lane)) / 724,
-      };
-    }
-    const x = 500 + 1040 * ratio;
-    const top = 130 + 43 * ratio;
-    const spacing = 39.5 + 13 * ratio;
-    const spread = 16.5 + 24 * ratio;
+    const x = 500 + 1190 * ratio;
+    const nutY = 130 + 39.5 * lane + 16.5 * lane * lane;
+    const bridgeY = 180 + 54 * lane + 42 * lane * lane;
     return {
       x: (width * x) / 2172,
-      y: (height * (top + spacing * lane + spread * lane * lane)) / 724,
+      y: (height * (nutY + (bridgeY - nutY) * ratio)) / 724,
     };
   }
   if (timeline.kind === "viola")

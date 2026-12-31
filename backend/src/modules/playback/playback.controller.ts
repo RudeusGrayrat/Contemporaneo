@@ -29,7 +29,7 @@ export class PlaybackController {
       "Content-Length": String(asset.actualSize),
       "Content-Disposition": 'inline; filename="' + safeFileName + '"',
       "Cache-Control": asset.access === "free" ? "public, max-age=300" : "private, no-store",
-      "ETag": '"' + asset.checksum + '"',
+      "ETag": asset.entityTag,
       "X-Content-Type-Options": "nosniff",
     });
 
