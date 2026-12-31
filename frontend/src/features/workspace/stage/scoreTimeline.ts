@@ -60,6 +60,7 @@ export type PreciseClockState = {
 
 const DEFAULT_STRINGS: Partial<Record<Kind, number[]>> = {
   guitar: [64, 59, 55, 50, 45, 40],
+  electricGuitar: [64, 59, 55, 50, 45, 40],
   bass: [43, 38, 33, 28],
   violin: [76, 69, 62, 55],
   viola: [69, 62, 55, 48],
@@ -289,7 +290,7 @@ export function practiceTimeline(source: TrackTimeline, track: PlayerTrack, tran
   if (!track.practiceInstrument && (!transpose || !source.strings.length)) return source;
   const kind = family(track);
   const strings = track.practiceInstrument ? DEFAULT_STRINGS[kind] ?? [] : source.strings;
-  const fretted = kind === "guitar" || kind === "bass";
+  const fretted = kind === "guitar" || kind === "electricGuitar" || kind === "bass";
   const notes = source.notes.map(n => ({
     ...n, midi: n.midi + transpose,
     finger: track.practiceInstrument || transpose ? undefined : n.finger,
@@ -360,7 +361,7 @@ export function compileScoreTimelines(
   return score.tracks.map((track, trackIndex): TrackTimeline => {
     const meta = tracksMeta[trackIndex];
     const kind = meta ? family(meta) : "notes";
-    const fretted = kind === "guitar" || kind === "bass";
+    const fretted = kind === "guitar" || kind === "electricGuitar" || kind === "bass";
     const defaultStrings = DEFAULT_STRINGS[kind] ?? [];
     const strings =
       fretted && meta?.tuning.length >= 4 && meta.tuning.length <= 8

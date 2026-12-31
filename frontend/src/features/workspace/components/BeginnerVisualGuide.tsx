@@ -34,6 +34,7 @@ const names = [
 const pitch = (n: number) => names[n % 12] + (Math.floor(n / 12) - 1);
 const stringSets = {
   guitar: [64, 59, 55, 50, 45, 40],
+  electricGuitar: [64, 59, 55, 50, 45, 40],
   bass: [43, 38, 33, 28],
   violin: [76, 69, 62, 55],
   viola: [69, 62, 55, 48],
@@ -84,7 +85,7 @@ function Keyboard({
 }
 
 function stringsFor(kind: keyof typeof stringSets, track: Track) {
-  return (kind === "guitar" || kind === "bass") &&
+  return (kind === "guitar" || kind === "electricGuitar" || kind === "bass") &&
     !track.practiceInstrument && family(track) === kind &&
     track.tuning.length >= 4 &&
     track.tuning.length <= 8
@@ -102,7 +103,7 @@ function Strings({
 }) {
   const id = useId().replace(/:/g, "");
   const strings = stringsFor(kind, track);
-  const fretted = kind === "guitar" || kind === "bass";
+  const fretted = kind === "guitar" || kind === "electricGuitar" || kind === "bass";
   const exact = fretted && !track.practiceInstrument && family(track) === kind;
   const used = new Set<number>();
   const hits = [...notes]

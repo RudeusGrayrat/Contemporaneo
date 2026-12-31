@@ -70,6 +70,19 @@ function geometry(kind: Kind, width: number, height: number, grand: boolean) {
       : Math.min(width * 0.94, 960);
     h = w * (flute ? 0.092 : 0.139);
     y = height * 0.5;
+  } else if (kind === "electricGuitar") {
+    const aspect = 2200 / 735;
+    if (portrait) {
+      w = Math.min(usable * 1.15, height * 0.78, width * 1.25);
+      h = w / aspect;
+      angle = 90;
+      y = height * 0.5;
+    } else {
+      w = Math.min(width * 0.9, usable * 2.32);
+      h = w / aspect;
+      angle = 4;
+      y = height * 0.62;
+    }
   } else if (kind === "violin" || kind === "viola" || kind === "guitar") {
     if (portrait) {
       w = Math.min(usable * 1.15, height * 0.76, width * 1.25);
@@ -102,11 +115,13 @@ export default function InstrumentHeroStage({
     ? "/workspace/piano-grand.webp"
     : kind === "violin"
       ? "/workspace/violin-perspective.webp"
-      : upright || kind === "cello" || kind === "viola" || kind === "guitar"
-        ? "/workspace/" + kind + ".webp"
-        : kind === "flute" || kind === "clarinet"
-          ? ASSET_URLS[kind]
-          : null;
+      : kind === "electricGuitar"
+        ? "/workspace/electric-guitar.webp"
+        : upright || kind === "cello" || kind === "viola" || kind === "guitar"
+          ? "/workspace/" + kind + ".webp"
+          : kind === "flute" || kind === "clarinet"
+            ? ASSET_URLS[kind]
+            : null;
 
   useEffect(() => {
     const canvas = overlay.current;

@@ -2,7 +2,7 @@ import type { Kind } from "./instrumentFamily";
 
 export default function InstrumentIcon({ kind }: { kind: Kind }) {
   const wind = kind === "flute" || kind === "clarinet";
-  const guitar = kind === "guitar" || kind === "bass";
+  const guitar = kind === "guitar" || kind === "electricGuitar" || kind === "bass";
   return (
     <svg width="23" height="23" viewBox="0 0 28 28" fill="none" stroke="currentColor"
       strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

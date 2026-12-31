@@ -30,6 +30,16 @@ const CELLO_BRIDGE: readonly (readonly [number, number])[] = [
   [1285 / CELLO_W, 94.4 / CELLO_H],
   [1277 / CELLO_W, 119.2 / CELLO_H],
 ];
+const EG_W = 2200;
+const EG_H = 735;
+const EG_WIRES = [
+  412, 491, 561, 628, 691, 752, 809, 864, 916, 966, 1013, 1057, 1100, 1140, 1179, 1215, 1249, 1282, 1313, 1343, 1370, 1396,
+];
+const EG_BRIDGE_X = 1852;
+const EG_NUT_Y0 = 335;
+const EG_NUT_Y1 = 412;
+const EG_BRIDGE_Y0 = 313;
+const EG_BRIDGE_Y1 = 428;
 const wires = [
   426, 518, 599, 676, 751, 821, 889, 951, 1008, 1063, 1114, 1162, 1207, 1249, 1289, 1327, 1364, 1397, 1426,
   1454,
@@ -42,9 +52,27 @@ export function stringPoint(
   height: number,
 ) {
   const guitar = timeline.kind === "guitar";
+  const electricGuitar = timeline.kind === "electricGuitar";
   const upright = timeline.kind === "bass";
   const lane = row / Math.max(1, timeline.strings.length - 1);
   const ratio = 1 - 2 ** (-fret / 12);
+  if (electricGuitar) {
+    const x =
+      fret === 0
+        ? EG_WIRES[0]
+        : fret === Infinity
+          ? EG_BRIDGE_X
+          : fret < EG_WIRES.length
+            ? (EG_WIRES[fret - 1] + EG_WIRES[fret]) / 2
+            : EG_WIRES[0] + (EG_BRIDGE_X - EG_WIRES[0]) * ratio;
+    const t = (x - EG_WIRES[0]) / (EG_BRIDGE_X - EG_WIRES[0]);
+    const y0 = EG_NUT_Y0 + (EG_BRIDGE_Y0 - EG_NUT_Y0) * t;
+    const y1 = EG_NUT_Y1 + (EG_BRIDGE_Y1 - EG_NUT_Y1) * t;
+    return {
+      x: (width * x) / EG_W,
+      y: (height * (y0 + (y1 - y0) * lane)) / EG_H,
+    };
+  }
   if (timeline.kind === "cello") {
     const i = Math.max(0, Math.min(3, Math.round(row)));
     const [nx, ny] = CELLO_NUT[i];
@@ -158,7 +186,8 @@ export function drawStrings(
   height: number,
   transpose: number,
 ) {
-  const guitar = timeline.kind === "guitar";
+  const electricGuitar = timeline.kind === "electricGuitar";
+  const guitar = timeline.kind === "guitar" || electricGuitar;
   const upright = timeline.kind === "bass";
   const r = Math.max(7, Math.min(15, width * (guitar ? 0.008 : 0.011)));
   const playable = (n: TimelineNote) => n.stringRow !== null && n.fret !== null;
@@ -180,7 +209,7 @@ export function drawStrings(
     return radius;
   }
   const bridge = (lane: number) => point(lane, Infinity);
-  const strike = (lane: number) => point(lane, guitar ? 23 : upright ? 43 : 37);
+  const strike = (lane: number) => point(lane, electricGuitar ? 27.5 : guitar ? 23 : upright ? 43 : 37);
   const down = first?.stroke ? first.stroke === 2 : (first?.id ?? 1) % 2 === 1;
   const progress = first && cues.motion ? (cues.tick - first.startTick) / first.durationTicks : 0.5;
   if (!cues.pro) {
@@ -188,12 +217,21 @@ export function drawStrings(
     c.shadowColor = "#23110b";
     c.shadowBlur = guitar ? 0 : 4;
     if (guitar) {
-      for (const [fret, roman] of [
-        [1, "I"],
-        [3, "III"],
-        [5, "V"],
-        [7, "VII"],
-      ] as const) {
+      for (const [fret, roman] of (electricGuitar
+        ? ([
+            [1, "I"],
+            [3, "III"],
+            [5, "V"],
+            [7, "VII"],
+            [9, "IX"],
+            [12, "XII"],
+          ] as const)
+        : ([
+            [1, "I"],
+            [3, "III"],
+            [5, "V"],
+            [7, "VII"],
+          ] as const))) {
         const p = point(timeline.strings.length - 1, fret);
         textAt(c, { x: p.x, y: p.y + height * 0.05 + r * 1.6 }, roman, r * 1.2, "#b06038");
       }
@@ -242,6 +280,54 @@ export function drawStrings(
       c.fill();
       textAt(c, { x: 0, y: 0 }, down ? "Π ↓" : "V ↑", r * 1.25, "#8d4a26");
       c.restore();
+    }
+  } else if (!cues.pro && electricGuitar) {
+    // Pick / pua strike pulse over the pickguard zone between neck and middle pickups.
+    for (const n of active) {
+      const p = strike(n.stringRow!);
+      const age = cues.age(n);
+      glow(c, p, r * 2.1, cues.intensity(n));
+      if (cues.motion && age < 360) {
+        c.save();
+        c.strokeStyle = gold;
+        c.globalAlpha = 1 - age / 360;
+        for (const factor of [1, 1.7]) {
+          c.beginPath();
+          c.arc(p.x, p.y, r * 0.9 + age * 0.08 * factor, 0, tau);
+          c.stroke();
+        }
+        c.restore();
+      }
+    }
+    if (first) {
+      const p = strike(first.stringRow!);
+      const downPick = first.stroke ? first.stroke === 2 : first.id % 2 === 1;
+      const offsetY = (cues.motion ? Math.min(1, cues.age(first) / 110) - 0.5 : 0) * (downPick ? r * 1.4 : -r * 1.4);
+      c.save();
+      c.translate(p.x, p.y + offsetY);
+      c.beginPath();
+      c.moveTo(0, downPick ? r * 1.15 : -r * 1.15);
+      c.quadraticCurveTo(r * 1.05, downPick ? -r * 0.25 : r * 0.25, r * 0.72, downPick ? -r * 0.95 : r * 0.95);
+      c.quadraticCurveTo(0, downPick ? -r * 1.22 : r * 1.22, -r * 0.72, downPick ? -r * 0.95 : r * 0.95);
+      c.quadraticCurveTo(-r * 1.05, downPick ? -r * 0.25 : r * 0.25, 0, downPick ? r * 1.15 : -r * 1.15);
+      c.closePath();
+      c.fillStyle = "#933a20";
+      c.strokeStyle = "#ffe6bd";
+      c.lineWidth = 1.4;
+      c.fill();
+      c.stroke();
+      c.restore();
+    }
+    const index = active.filter((n) => n.finger === 1 && n.fret);
+    if (index.length > 1 && index.every((n) => n.fret === index[0].fret)) {
+      const y = index.map((n) => pos(n).y);
+      c.lineCap = "round";
+      c.strokeStyle = "#a94f2e";
+      c.lineWidth = r * 1.6;
+      c.beginPath();
+      c.moveTo(pos(index[0]).x, Math.min(...y));
+      c.lineTo(pos(index[0]).x, Math.max(...y));
+      c.stroke();
     }
   } else if (!cues.pro) {
     for (let lane = 0; lane < 4; lane++) {

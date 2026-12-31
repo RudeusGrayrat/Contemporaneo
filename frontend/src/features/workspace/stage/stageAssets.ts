@@ -51,6 +51,7 @@ export function isStringKind(kind: Kind): boolean {
     kind === "viola" ||
     kind === "cello" ||
     kind === "guitar" ||
+    kind === "electricGuitar" ||
     kind === "bass"
   );
 }

@@ -366,6 +366,7 @@
   filter:drop-shadow(1px 2px 2px #38160733);
 }
 .portrait img:is([data-kind="violin"],[data-kind="viola"],[data-kind="guitar"]) { transform:rotate(130deg) scale(1.12); }
+.portrait img[data-kind="electricGuitar"] { transform:rotate(-35deg) scale(1.18); }
 .portrait img:is([data-kind="flute"],[data-kind="clarinet"]) { transform:rotate(-45deg) scale(1.23); }
 .portrait img[data-kind="cello"] { transform:rotate(-32deg) scale(1.22); }
 .portrait img[data-kind="bass"] { transform:rotate(27deg); }

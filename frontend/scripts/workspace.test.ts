@@ -150,6 +150,16 @@ test("La guitarra coloca el dedo entre los trastes de la foto, incluida cuerda a
   assert.equal(fraction(Infinity), 1915);
 });
 
+test("La guitarra eléctrica alinea cejuela, trastes y selletas con la foto calibrada", () => {
+  const electric = practiceTimeline(source, { ...guitar, practiceInstrument: "electricGuitar" }, 0);
+  const px = (fret: number) => stringPoint(electric, 0, fret, 2200, 735).x;
+  assert.equal(electric.kind, "electricGuitar");
+  assert.equal(px(0), 412);
+  assert.equal(px(1), 451.5);
+  assert.equal(px(12), 1078.5);
+  assert.equal(px(Infinity), 1852);
+});
+
 test("La guía de piano anticipa tres segundos o uno y medio según el nivel", () => {
   for (const rate of [0.5, 1, 2]) {
     for (const pro of [false, true]) {

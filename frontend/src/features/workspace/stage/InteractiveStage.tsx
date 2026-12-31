@@ -28,9 +28,11 @@ export function Thumbnail({ kind, track }: { kind: Kind; track: PlayerTrack }) {
   const src =
     kind === "piano"
       ? "/workspace/piano-grand.webp"
-      : kind === "flute" || kind === "clarinet"
-        ? ASSET_URLS[kind]
-        : "/workspace/" + kind + "-small.webp";
+      : kind === "electricGuitar"
+        ? "/workspace/electric-guitar-small.webp"
+        : kind === "flute" || kind === "clarinet"
+          ? ASSET_URLS[kind]
+          : "/workspace/" + kind + "-small.webp";
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} alt="" data-kind={kind} />;
 }
