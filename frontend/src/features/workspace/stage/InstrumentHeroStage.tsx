@@ -13,6 +13,7 @@ import styles from "./stage.module.css";
 
 type Props = {
   kind: Kind;
+  playing: boolean;
   grand: boolean;
   pro: boolean;
   timeline?: TrackTimeline;
@@ -32,9 +33,10 @@ function geometry(kind: Kind, width: number, height: number, grand: boolean) {
   if (kind === "piano") {
     if (grand) {
       const aspect = 1574 / 1430;
-      h = Math.min(height * 1.6, (width * 1.05) / aspect);
+      h = Math.min(height * 2.12, (width * 1.015) / aspect);
       w = h * aspect;
-      y = height * 0.5;
+      // Keep the keys above the transport even in landscape.
+      y = height * 0.5 - Math.max(0, h - height * 1.6) * 0.14;
     } else {
       w = width * 0.97;
       h = Math.min(usable, w * 0.55);
@@ -87,6 +89,7 @@ function geometry(kind: Kind, width: number, height: number, grand: boolean) {
 export default function InstrumentHeroStage({
   kind,
   grand,
+  playing,
   timeline,
   pro,
   getPreciseClock,
@@ -115,13 +118,29 @@ export default function InstrumentHeroStage({
       height = 0,
       dpr = 1,
       last = -1;
+    const syncPhoto = () => {
+      if (!width || !height) return;
+      const { x, y, w, h, angle } = geometry(kind, width, height, grand);
+      Object.assign(layer.style, {
+        width: w + "px",
+        height: h + "px",
+        left: x - w / 2 + "px",
+        top: y - h / 2 + "px",
+        transform: "rotate(" + (upright ? angle - 90 : angle) + "deg)",
+        backgroundImage: source ? "url(" + source + ")" : "none",
+        backgroundSize: upright ? "33.33333% 100%" : "100% 100%",
+        backgroundPosition: "center",
+        backgroundRepeat: "no-repeat",
+      });
+      last = 0;
+    };
     const resize = new ResizeObserver(([entry]) => {
       width = entry.contentRect.width;
       height = entry.contentRect.height;
       dpr = Math.min(2, devicePixelRatio);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
-      last = -1;
+      syncPhoto();
       wakeStage(getPreciseClock);
     });
     resize.observe(canvas);
@@ -129,18 +148,7 @@ export default function InstrumentHeroStage({
       if (!width || !height) return;
       const { x, y, w, h, angle } = geometry(kind, width, height, grand);
       if (last !== 0) {
-        Object.assign(layer.style, {
-          width: w + "px",
-          height: h + "px",
-          left: x - w / 2 + "px",
-          top: y - h / 2 + "px",
-          transform: "rotate(" + (upright ? angle - 90 : angle) + "deg)",
-          backgroundImage: source ? "url(" + source + ")" : "none",
-          backgroundSize: upright ? "33.33333% 100%" : "100% 100%",
-          backgroundPosition: "center",
-          backgroundRepeat: "no-repeat",
-        });
-        last = 0;
+        syncPhoto();
       }
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, width, height);
@@ -174,7 +182,7 @@ export default function InstrumentHeroStage({
 
   return (
     <>
-      <div aria-hidden="true" ref={photo} className={styles.photo} />
+      <div aria-hidden="true" ref={photo} data-harp={grand && playing} className={styles.photo} />
       <canvas role="img" aria-label={label} ref={overlay} className={styles.canvas} />
     </>
   );

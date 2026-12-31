@@ -5,12 +5,14 @@ import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import BookmarkBorderRoundedIcon from "@mui/icons-material/BookmarkBorderRounded";
 import BookmarkRoundedIcon from "@mui/icons-material/BookmarkRounded";
 import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import FormatListBulletedRoundedIcon from "@mui/icons-material/FormatListBulletedRounded";
 import GridViewRoundedIcon from "@mui/icons-material/GridViewRounded";
 import MusicNoteRoundedIcon from "@mui/icons-material/MusicNoteRounded";
 import PauseRoundedIcon from "@mui/icons-material/PauseRounded";
 import PlayArrowRoundedIcon from "@mui/icons-material/PlayArrowRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -354,6 +356,7 @@ export default function PublicCatalog() {
   }
 
   const hasActiveFilters = Boolean(query.trim() || instrument || level || accessTier || tag);
+  const activeFilterCount = [instrument, level, accessTier].filter(Boolean).length;
 
   // Obra destacada arriba solo en la página 1 sin filtros; la estantería 4x3 muestra la página actual
   const { featuredWork, gridWorks } = useMemo(() => {
@@ -378,9 +381,8 @@ export default function PublicCatalog() {
 
   return (
     <div className="mt-6 space-y-8">
-      {/* Barra de filtros editorial en una sola línea en escritorio */}
       <div className="space-y-2.5">
-        <form onSubmit={submitSearch} className={styles.filterBar} role="search">
+        <form onSubmit={submitSearch} className={styles.catalogToolbar} role="search">
           <div className={styles.searchShell}>
             <SearchRoundedIcon className="shrink-0 text-[#933a20]" sx={{ fontSize: 19 }} />
             <input
@@ -409,59 +411,91 @@ export default function PublicCatalog() {
             ) : null}
           </div>
 
-          <div className={styles.chipsRow} role="group" aria-label="Filtrar por instrumento">
-            {INSTRUMENT_CHIPS.map((chip) => {
-              const active = instrument === chip.value;
-              return (
-                <button
-                  key={chip.label}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setInstrument(active && chip.value ? "" : chip.value);
-                    setPage(1);
-                  }}
-                  className={`${styles.chip} ${active ? styles.chipActive : ""}`}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
+          <div className={styles.toolbarActions}>
+            <details className={styles.filtersDisclosure}>
+              <summary className={styles.filtersButton} aria-controls="catalog-filter-options">
+                <TuneRoundedIcon sx={{ fontSize: 17 }} />
+                <span>Filtros</span>
+                {activeFilterCount > 0 ? (
+                  <span className={styles.filterCount}>{activeFilterCount}</span>
+                ) : null}
+                <ExpandMoreRoundedIcon className={styles.filtersChevron} sx={{ fontSize: 18 }} />
+              </summary>
+              <div id="catalog-filter-options" className={styles.filtersPanel}>
+                <div className={styles.filterFields}>
+                  <label className={styles.filterField}>
+                    <span>Instrumento</span>
+                    <select
+                      aria-label="Filtrar por instrumento"
+                      value={instrument}
+                      onChange={(event) => {
+                        setInstrument(event.target.value);
+                        setPage(1);
+                      }}
+                      className={styles.filterSelect}
+                    >
+                      {INSTRUMENT_CHIPS.map((chip) => (
+                        <option key={chip.label} value={chip.value}>
+                          {chip.value ? chip.label : "Todos"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Filtrar por nivel"
-              value={level}
-              onChange={(e) => {
-                setLevel(e.target.value);
-                setPage(1);
-              }}
-              className={styles.compactSelect}
-            >
-              <option value="">Nivel</option>
-              <option value="beginner">Inicial</option>
-              <option value="intermediate">Intermedio</option>
-              <option value="advanced">Avanzado</option>
-              <option value="virtuoso">Virtuoso</option>
-              <option value="professional">Profesional</option>
-            </select>
+                  <label className={styles.filterField}>
+                    <span>Nivel</span>
+                    <select
+                      aria-label="Filtrar por nivel"
+                      value={level}
+                      onChange={(event) => {
+                        setLevel(event.target.value);
+                        setPage(1);
+                      }}
+                      className={styles.filterSelect}
+                    >
+                      <option value="">Todos los niveles</option>
+                      <option value="beginner">Inicial</option>
+                      <option value="intermediate">Intermedio</option>
+                      <option value="advanced">Avanzado</option>
+                      <option value="virtuoso">Virtuoso</option>
+                      <option value="professional">Profesional</option>
+                    </select>
+                  </label>
 
-            <select
-              aria-label="Filtrar por acceso"
-              value={accessTier}
-              onChange={(e) => {
-                setAccessTier(e.target.value);
-                setPage(1);
-              }}
-              className={styles.compactSelect}
-            >
-              <option value="">Acceso</option>
-              <option value="free">Libre</option>
-              <option value="premium">Membresía</option>
-              <option value="single_sale">Compra individual</option>
-              <option value="mixed">Mixta</option>
-            </select>
+                  <label className={styles.filterField}>
+                    <span>Acceso</span>
+                    <select
+                      aria-label="Filtrar por acceso"
+                      value={accessTier}
+                      onChange={(event) => {
+                        setAccessTier(event.target.value);
+                        setPage(1);
+                      }}
+                      className={styles.filterSelect}
+                    >
+                      <option value="">Cualquier acceso</option>
+                      <option value="free">Libre</option>
+                      <option value="premium">Membresía</option>
+                      <option value="single_sale">Compra individual</option>
+                      <option value="mixed">Mixta</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className={styles.filtersFooter}>
+                  <span>
+                    {activeFilterCount
+                      ? `${activeFilterCount} ${activeFilterCount === 1 ? "filtro activo" : "filtros activos"}`
+                      : "Sin filtros seleccionados"}
+                  </span>
+                  {hasActiveFilters ? (
+                    <button type="button" onClick={clearFilters} className={styles.clearFiltersButton}>
+                      Limpiar filtros
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </details>
 
             <div className={styles.viewToggle} role="group" aria-label="Cambiar vista del catálogo">
               <button
@@ -488,7 +522,7 @@ export default function PublicCatalog() {
           </div>
         </form>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#705d53]">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#705d53]">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">
               {loading
@@ -511,17 +545,6 @@ export default function PublicCatalog() {
               </button>
             ) : null}
           </div>
-
-          {hasActiveFilters ? (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="inline-flex items-center gap-1 font-semibold text-[#933a20] hover:underline"
-            >
-              <ClearRoundedIcon sx={{ fontSize: 14 }} />
-              Limpiar filtros
-            </button>
-          ) : null}
         </div>
       </div>
 

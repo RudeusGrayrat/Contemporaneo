@@ -10,7 +10,7 @@ import {
   type TimelineNote,
   type TrackTimeline,
 } from "../src/features/workspace/stage/scoreTimeline";
-import { cuesForFrame } from "../src/features/workspace/stage/studyCues";
+import { cuesForFrame, pianoRuns } from "../src/features/workspace/stage/studyCues";
 import { stringPoint } from "../src/features/workspace/stage/stringStudy";
 import { createVisualClock } from "../src/features/workspace/stage/visualClock";
 
@@ -148,4 +148,30 @@ test("La guitarra coloca el dedo entre los trastes de la foto, incluida cuerda a
   assert.equal(fraction(1), 472);
   assert.equal(fraction(3), 637.5);
   assert.equal(fraction(Infinity), 1915);
+});
+
+test("La guía de piano anticipa tres segundos o uno y medio según el nivel", () => {
+  for (const rate of [0.5, 1, 2]) {
+    for (const pro of [false, true]) {
+      const limit = rate * (pro ? 1500 : 3000);
+      const timeline = { ...source, notes: [note(1, 60, limit - 1), note(2, 64, limit + 1)] };
+      assert.deepEqual(cuesForFrame(timeline, 0, rate, pro, true).notes.map(n => n.id), [1]);
+    }
+  }
+});
+
+test("Las cintas conservan ataques, acordes y silencios a distintas velocidades", () => {
+  for (const rate of [0.5, 1, 2]) {
+    const pulse = (id: number, midi: number, ms: number) => ({
+      ...note(id, midi, ms * rate), endTick: (ms + 100) * rate, durationTicks: 100 * rate,
+    });
+    const notes = [pulse(1, 60, 0), pulse(2, 64, 0), pulse(3, 60, 100),
+      pulse(4, 60, 230), pulse(5, 60, 400), { ...pulse(6, 60, 500), staffIndex: 1 }];
+    const runs = pianoRuns(notes, rate);
+    assert.deepEqual(runs.map(run => run.map(n => n.id)), [[1, 3, 4], [2], [5], [6]]);
+    const frame = (ms: number) => cuesForFrame({ ...source, notes }, ms * rate, rate, false, true);
+    assert.equal(frame(100).active[0].id, 3);
+    assert.equal(frame(215).active.length, 0);
+    assert.equal(frame(230).active[0].id, 4);
+  }
 });

@@ -1,5 +1,5 @@
-import { BLACK_PITCHES } from "./stageAssets";
-import { anticipate, copper, glow, gold, textAt, type Brush, type Cues } from "./studyCues";
+import { BLACK_PITCHES, pitchName } from "./stageAssets";
+import { pianoRuns, glow, gold, textAt, type Brush, type Cues } from "./studyCues";
 import type { TrackTimeline } from "./scoreTimeline";
 
 // 52 naturals, with the accidental centred on the join between neighbours.
@@ -20,14 +20,24 @@ export function drawKeys(
   height: number,
   grand: boolean,
 ) {
-  const unit = (width * 0.903) / 52;
-  const back = height * (grand ? 0.665 : 0.5);
-  const depth = grand ? height * 0.04 : height * 0.29;
-  const left = width * 0.0485;
+  // Pixel fractions measured at the rear and front edges of the photographed keys.
+  const unit = grand ? width * 1326 / (1574 * 52) : width * 0.903 / 52;
+  const back = height * (grand ? 0.649 : 0.5);
+  const depth = grand ? height * 0.044 : height * 0.29;
+  const left = width * (grand ? 130 / 1574 : 0.0485);
   const right = left + 52 * unit;
   const hits = new Map(cues.active.map((n) => [n.midi + transpose, n]));
   const coming = new Set(cues.next.map((n) => n.midi + transpose));
-  const span = Math.max(88, back * 0.49);
+  const span = back * (grand ? 0.5 : 0.94) * (cues.pro ? 0.72 : 1);
+  // Front edge runs from pixel 99 to 1483. The optical centre is off-axis.
+  const project = (x: number, t: number) =>
+    grand ? x + ((x - left) * 58 / 1326 - width * 31 / 1574) * t : x;
+  const lead = cues.tick < 0 ? 0.42 : Math.max(0, 1 - cues.until / 320);
+  const preview = (cues.pro ? 0.34 : 0.62) * lead * lead * (3 - 2 * lead);
+  const target = (key: typeof keys[number]) => {
+    const t = key.black ? 0.23 : 0.74;
+    return { x: project(left + unit * key.center, t), y: back + depth * t };
+  };
 
   if (!grand) {
     const cabinet = c.createLinearGradient(0, back - 40, 0, back + depth + 10);
@@ -39,43 +49,109 @@ export function drawKeys(
     c.roundRect(left - 12, back - 42, right - left + 24, depth + 54, 9);
     c.fill();
   }
-  if (!cues.pro) {
-    for (const n of cues.notes) {
-      if (n.endTick <= cues.tick) continue;
-      const key = keys.find((k) => k.midi === n.midi + transpose);
-      if (!key) continue;
-      const w = unit * (key.black ? 0.59 : 0.91);
-      const x = left + unit * key.center;
-      const end = back - (Math.max(0, n.startTick - cues.tick) / cues.rate / 2400) * span;
-      const start = Math.max(back - span, back - ((n.endTick - cues.tick) / cues.rate / 2400) * span);
-      if (end <= start) continue;
-      const leftHand = n.staffIndex > 0;
-      const ink = leftHand ? "#624433" : copper;
-      const sheen = leftHand ? "#ead5ae" : "#ffbb88";
-      // The two edges stay on the key and each note keeps its actual duration.
-      // A fine transverse highlight separates re-attacks without a pill-shaped gap.
-      const ribbon = c.createLinearGradient(0, back - span, 0, back);
-      ribbon.addColorStop(0, ink + "00");
-      ribbon.addColorStop(0.28, ink + "57");
-      ribbon.addColorStop(0.73, ink + "91");
-      ribbon.addColorStop(1, leftHand ? "#d2af83c9" : "#ed925ccf");
-      c.fillStyle = ribbon;
-      c.fillRect(x - w / 2, start, w, end - start);
-      const highlight = c.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
-      highlight.addColorStop(0, sheen + "bf");
-      highlight.addColorStop(0.15, sheen + "35");
-      highlight.addColorStop(0.7, sheen + "05");
-      highlight.addColorStop(1, sheen + "85");
-      c.save();
-      c.globalAlpha = Math.max(0, (end - back + span) / span);
-      c.fillStyle = highlight;
-      c.fillRect(x - w / 2, start, w, end - start);
-      c.fillStyle = sheen + "9a";
-      c.fillRect(x - w / 2, end - 1, w, 1);
-      if (n.finger !== undefined && n.finger >= 0 && n.finger < 5 && w > 9 && end - start > w * 0.8)
-        textAt(c, { x, y: end - w * 0.55 }, String(n.finger + 1), Math.min(15, w * 0.84));
-      c.restore();
+  if (!grand) {
+    const lane = c.createLinearGradient(0, back - span, 0, back);
+    lane.addColorStop(0, "#22171200");
+    lane.addColorStop(0.32, "#261a16cc");
+    lane.addColorStop(1, "#160f0dfc");
+    c.fillStyle = lane;
+    c.fillRect(left, back - span, right - left, span);
+  }
+
+  const pxPerMs = span / cues.horizon;
+  for (const run of pianoRuns(cues.notes, cues.rate)) {
+    const n = run[0];
+    const key = keys.find(k => k.midi === n.midi + transpose);
+    if (!key) continue;
+    const release = (cues.tick - run[run.length - 1].endTick) / cues.rate;
+    if (release >= 0) {
+      if (cues.motion && release < 150 && !hits.has(key.midi)) glow(c, target(key), unit, 0.45 * (1 - release / 150));
+      continue;
     }
+    const start = Math.max(0, (n.startTick - cues.tick) / cues.rate);
+    const travel = (ms: number) => Math.min(1, ms / cues.horizon);
+    const near = travel(start);
+    const far = travel(-release);
+    if (far <= near) continue;
+    const x = left + unit * key.center;
+    const end = back - near * span;
+    const length = (far - near) * span;
+    // Narrow fast notes by their full duration, never by the shrinking
+    // portion left on screen, so the sides stay steady during a strike.
+    const duration = (n.endTick - n.startTick) / cues.rate;
+    const slender = 0.58 + 0.42 * Math.min(1, duration / 360);
+    const w = unit * (key.black ? 0.57 : 0.84) * (cues.pro ? 0.8 : 1) * slender;
+    const amber = n.staffIndex > 0;
+    const rim = amber ? "#ffedba" : "#ffd0a2";
+    const body = amber ? "#b08251" : "#ba502c";
+    // Vertical lanes keep repeated short notes on one axis.
+    c.save();
+    c.translate(x, end);
+    c.scale(1 - near * 0.16, 1);
+    c.globalAlpha = Math.min(1, (1 - near) * 5) * (cues.pro ? 0.7 : 0.95);
+    const glass = c.createLinearGradient(-w / 2, 0, w / 2, 0);
+    glass.addColorStop(0, rim);
+    glass.addColorStop(0.09, body + "ed");
+    glass.addColorStop(0.19, rim + "ce");
+    glass.addColorStop(0.37, body + "df");
+    glass.addColorStop(0.81, amber ? "#694329da" : "#862d1adb");
+    glass.addColorStop(1, rim);
+    // A translucent tapered reflection extends short strokes without
+    // moving their bright leading edge or lengthening the key press.
+    const tail = Math.min(span * (1 - far), Math.max(0, w * 3.8 - length));
+    if (tail > 1) {
+      const haze = c.createLinearGradient(0, -length, 0, -length - tail);
+      haze.addColorStop(0, rim + "96");
+      haze.addColorStop(0.45, body + "60");
+      haze.addColorStop(1, rim + "00");
+      c.fillStyle = haze;
+      c.beginPath();
+      c.moveTo(-w / 2, -length);
+      c.lineTo(-w * 0.26, -length - tail);
+      c.lineTo(w * 0.26, -length - tail);
+      c.lineTo(w / 2, -length);
+      c.fill();
+    }
+    c.beginPath();
+    c.roundRect(-w / 2, -length, w, length, Math.min(length / 2, w * 0.32));
+    c.shadowColor = "#20090490";
+    c.shadowBlur = Math.min(6, w / 2);
+    c.shadowOffsetY = 2;
+    c.fillStyle = glass;
+    c.fill();
+    c.shadowColor = "transparent";
+    c.strokeStyle = rim + "9c";
+    c.lineWidth = 0.95;
+    c.stroke();
+    c.clip();
+    for (let i = 0; i < run.length; i++) {
+      const attack = run[i];
+      const ms = (attack.startTick - cues.tick) / cues.rate;
+      const remaining = (attack.endTick - cues.tick) / cues.rate;
+      if (remaining <= 0 && i === run.length - 1) continue;
+      const edge = -(Math.max(0, ms) - start) * pxPerMs;
+      const size = Math.min(w * 1.65, (remaining - Math.max(0, ms)) * pxPerMs);
+      if (size > 0) {
+        const tip = c.createLinearGradient(0, edge - size, 0, edge);
+        tip.addColorStop(0, rim + "00");
+        tip.addColorStop(0.78, rim + (ms < 500 ? "ac" : "55"));
+        tip.addColorStop(1, "#fffbe2");
+        c.fillStyle = tip;
+        c.fillRect(-w / 2, edge - size, w, size);
+      }
+      if (i && ms > 0) {
+        // A dark notch and a bright edge travel together to the key.
+        const gap = (attack.startTick - run[i - 1].endTick) / cues.rate;
+        c.fillStyle = "#2c120ee0";
+        c.fillRect(-w / 2, edge, w, Math.max(1.4, gap * pxPerMs));
+        c.fillStyle = "#fff9da";
+        c.fillRect(-w / 2, edge - 1.4, w, 1.4);
+      }
+      const finger = attack.finger;
+      if (!cues.pro && finger !== undefined && finger >= 0 && finger < 5 && w > 10 && size > w)
+        textAt(c, { x: 0, y: edge - w * 0.6 }, String(finger + 1), Math.min(15, w * 0.78), "#421f12");
+    }
+    c.restore();
   }
 
   for (const key of keys) {
@@ -88,7 +164,8 @@ export function drawKeys(
     const sink = attack * Math.min(5, depth * 0.08);
     const y = back - (black ? depth * 0.1 : 0);
     const edge = y + len + sink;
-    if (grand && note) {
+    const approaching = !note && coming.has(midi) && preview > 0;
+    if (grand && (note || approaching)) {
       // Keep the photographed ebony, ivory and bevels visible through the light.
       // On naturals the back of the key is narrower between adjacent accidentals.
       const inset = unit * 0.306;
@@ -96,32 +173,31 @@ export function drawKeys(
         r = x + w / 2;
       const neckL = l + (BLACK_PITCHES.has((midi - 1) % 12) ? inset : 0);
       const neckR = r - (BLACK_PITCHES.has((midi + 1) % 12) ? inset : 0);
-      const blackTop = height * (grand ? 0.625 : 0.73);
-      const shoulder = height * (grand ? 0.665 : 0.778);
-      const keyFront = height * (grand ? 0.705 : 0.825);
+      const shoulder = back + depth * 0.63;
+      const keyFront = back + depth * 1.33;
       c.save();
       c.beginPath();
-      if (black) c.rect(l, blackTop, w, height * (grand ? 0.045 : 0.048));
-      else {
-        c.moveTo(neckL, back);
-        c.lineTo(neckR, back);
-        c.lineTo(neckR, shoulder);
-        c.lineTo(r, shoulder);
-        c.lineTo(r, keyFront);
-        c.lineTo(l, keyFront);
-        c.lineTo(l, shoulder);
-        c.lineTo(neckL, shoulder);
-        c.closePath();
+      c.moveTo(neckL, back);
+      c.lineTo(neckR, back);
+      c.lineTo(project(neckR, 0.63), shoulder);
+      if (!black) {
+        c.lineTo(project(r, 0.63), shoulder);
+        c.lineTo(project(r, 1), keyFront);
+        c.lineTo(project(l, 1), keyFront);
+        c.lineTo(project(l, 0.63), shoulder);
       }
+      c.lineTo(project(neckL, 0.63), shoulder);
+      c.closePath();
       c.clip();
+      if (approaching) c.globalAlpha = preview;
       const lit = c.createLinearGradient(0, y, 0, edge);
       lit.addColorStop(0, "#d5763488");
       lit.addColorStop(0.55, "#ffba6375");
       lit.addColorStop(1, "#b44c2499");
       c.fillStyle = lit;
-      c.fillRect(l, blackTop, w, height * (grand ? 0.08 : 0.1));
-      c.fillStyle = "#74381e88";
-      c.fillRect(l, (black ? (grand ? 0.66 : 0.762) : (grand ? 0.69 : 0.797)) * height + sink, w, 1.4);
+      c.fillRect(0, back, width, keyFront - back);
+      c.fillStyle = note ? "#74381e88" : gold;
+      c.fillRect(0, (black ? shoulder : back + depth) - 3 + sink, width, 1.4);
       c.restore();
     } else if (!grand) {
       const face = c.createLinearGradient(0, y, 0, edge);
@@ -134,41 +210,33 @@ export function drawKeys(
       c.fillStyle = black ? "#130d09" : "#b6a593";
       c.fillRect(x - w / 2, edge, w - 0.4, Math.max(0, depth * 0.11 - sink));
     }
+    if (approaching) {
+      const p = target(key);
+      c.save();
+      c.globalAlpha = preview;
+      c.beginPath();
+      c.rect(p.x - w * 0.45, y, w * 0.9, len);
+      c.clip();
+      glow(c, p, w * 1.35, 1);
+      c.restore();
+    }
     if (note) {
-      glow(c, { x, y: y + len * 0.56 }, unit * 1.3, 0.76);
-      if (grand) {
-        const hammer = height * 0.579;
-
-        glow(c, { x, y: hammer - 9 }, unit * 1.34, cues.intensity(note));
-        c.strokeStyle = "#ffd18caa";
-        c.lineWidth = 1.5;
-        c.beginPath();
-        c.moveTo(x, hammer);
-        c.quadraticCurveTo(
-          x - width * 0.05 + (cues.motion ? Math.sin(cues.tick * 0.05) * 1.8 : 0),
-          hammer - height * 0.09,
-          x * 0.82,
-          hammer - height * (0.24 - (0.18 * x) / width),
-        );
-        c.stroke();
+      const flash = cues.motion ? Math.max(0, 1 - cues.age(note) / 85) : 0;
+      if (flash > 0) {
+        c.fillStyle = "rgba(255,250,212," + flash + ")";
+        c.fillRect(x - w * 0.42, back, w * 0.84, Math.min(3, depth * 0.12));
       }
+      glow(c, { x, y: back }, unit * (1 + flash), cues.pro ? 0.4 : 0.8);
+      const p = target(key);
+      glow(c, p, unit * 1.25, cues.pro ? 0.4 : 0.78);
+      if (!cues.pro && w >= 13)
+        textAt(c, p, pitchName(midi), Math.min(12, w * 0.46), "#35190f");
     }
-    if (midi === 60 && !cues.pro && w > 8)
-      textAt(c, { x, y: edge - 7 }, "Do4", Math.min(11, w * 0.49), "#4a2c22");
   }
-  for (const k of keys)
-    if (coming.has(k.midi)) {
-      anticipate(
-        c,
-        { x: left + unit * k.center, y: back + depth * (k.black ? 0.21 : 0.68) },
-        Math.min(11, unit * 0.38),
-        cues,
-      );
-    }
   const pedal = timeline.pedals?.findLast((p) => p.tick <= cues.tick);
   if (grand && pedal?.down) {
-    const p = { x: width / 2, y: height * 0.93 };
+    const p = { x: width / 2, y: height * 0.735 };
     glow(c, p, 26, 0.65);
-    textAt(c, p, "Ped.", Math.max(11, Math.min(18, unit * 0.85)), gold);
+    textAt(c, p, "Pedal", Math.max(11, Math.min(18, unit * 0.85)), gold);
   }
 }

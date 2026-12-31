@@ -13,6 +13,27 @@ export const tau = Math.PI * 2;
 export type Point = { x: number; y: number };
 export type Brush = CanvasRenderingContext2D;
 
+// The timeline already merges tied notes. Only group consecutive attacks
+// on the same key and staff. Preserve their exact ticks and any rests.
+export function pianoRuns(notes: TimelineNote[], rate: number) {
+  const runs: TimelineNote[][] = [];
+  const lanes = new Map<number, TimelineNote[]>();
+  for (const note of notes) {
+    const lane = lanes.get(note.midi);
+    const last = lane?.at(-1);
+    if (lane && last && last.staffIndex === note.staffIndex &&
+        note.startTick > last.startTick && note.startTick - last.startTick <= rate * 320 &&
+        Math.abs(note.startTick - last.endTick) <= rate * 65) {
+      lane.push(note);
+    } else {
+      const run = [note];
+      lanes.set(note.midi, run);
+      runs.push(run);
+    }
+  }
+  return runs;
+}
+
 export function cuesForFrame(
   timeline: TrackTimeline,
   tick: number,
@@ -20,11 +41,14 @@ export function cuesForFrame(
   pro: boolean,
   motion: boolean,
 ) {
-  const notes = queryNotesInTickWindow(timeline, tick, rate * (timeline.kind === "piano" ? 2400 : 800), 0);
+  const piano = timeline.kind === "piano";
+  const horizon = piano ? (pro ? 1500 : 3000) : 800;
+  const notes = queryNotesInTickWindow(timeline, tick, rate * horizon, piano && motion ? rate * 150 : 0);
   const active = notes.filter((n) => isActiveNote(n, tick));
   const upcoming = nextAttack(notes, tick);
   const until = tick < 0 ? 800 : upcoming.length ? (upcoming[0].startTick - tick) / rate : Infinity;
   return {
+    horizon,
     notes,
     active,
     next: until <= 800 && (tick >= 0 || upcoming[0]?.startTick === 0) ? upcoming : [],

@@ -1,6 +1,6 @@
 # Contemporáneo · Tablero Multi-IA
 
-> **Base actual:** commit `3714108` (`main`). Leer primero `AGENTS.md` antes de editar.
+> **Base revisada el 30 de diciembre de 2026:** commit `ae33ebc` (`main`). Leer primero `AGENTS.md` antes de editar.
 > **Reglas:** cada IA toca **solo su zona** salvo relevo explícito en este archivo. Si una tarea cruza Frontend ↔ Backend, fijar primero el contrato JSON en la sección inferior. Antes de cerrar turno: validar (`npx tsc --noEmit` + `npx eslint` en `frontend/`, o `pnpm typecheck` en `backend/`), revisar `git status --short` y actualizar la fila correspondiente.
 
 ## Zonas exclusivas de archivos
@@ -19,8 +19,8 @@
 | W-01 | F1 | Persistir mezcla, pistas visibles, vista y zoom por usuario y edición | `StudyPanel.tsx`, `MusicWorkspace.tsx`, `backend/src/modules/playback/` | Codex | Pendiente | `3714108` | Definir payload de preferencias y persistir en API |
 | W-02 | F1 | Estabilidad móvil (`360–390 px`), guitarra en `Perspectiva 3D` y balance de audio | `frontend/src/features/workspace/` | Codex | Pendiente | `3714108` | Probar MusicXML de guitarra y acordes largos en `360/390 px` |
 | W-03 | F1 | Borradores múltiples locales y ciclo *devuelta → corregir → republicar* | `CreatorStudio.tsx`, `ScoreLab.tsx` | Codex | Pendiente | `3714108` | Permitir lista de borradores y mostrar observaciones editoriales |
-| U-01 | F1 | Rediseño editorial de catálogo, filtros y paginación real | `PublicCatalog.tsx`, `biblioteca/`, `catalog.module.css`, `catalogHelpers.ts`, `previewAudio.ts`, `catalog.service.ts`, `review-action.dto.ts`, `api/catalog/works/route.ts`, `Home.tsx` | Antigravity | Hecho (verificado local) | pendiente commit | Paginación servidor (`page`/`pageSize=12` + `?pagina=`) añadida; revisar texto `"Prueba local"` en summaries de seed si se desea limpiar |
-| U-02 | F1 | Ficha editorial de obra con ediciones, previews y CTA al workspace | `WorkEditorialPage.tsx`, `WorkScorePreview.tsx`, `obra/[slug]/page.tsx` | Antigravity | Hecho (verificado local) | pendiente commit | Dossier `65/35`, preview real 30s y avisos visibles verificados |
+| U-01 | F1 | Rediseño editorial de catálogo, filtros y paginación real | `PublicCatalog.tsx`, `biblioteca/`, `catalog.module.css`, `catalogHelpers.ts`, `previewAudio.ts`, `catalog.service.ts`, `review-action.dto.ts`, `api/catalog/works/route.ts`, `Home.tsx` | Antigravity | Hecho (verificado local) | `ae33ebc` | Paginación servidor (`page`/`pageSize=12` + `?pagina=`) añadida; revisar texto `"Prueba local"` en summaries de seed si se desea limpiar |
+| U-02 | F1 | Ficha editorial de obra con ediciones, previews y CTA al workspace | `WorkEditorialPage.tsx`, `WorkScorePreview.tsx`, `obra/[slug]/page.tsx` | Antigravity | Hecho (verificado local) | `ae33ebc` | Dossier `65/35`, preview real 30s y avisos visibles verificados |
 | U-03 | F1 | Coherencia visual y UX de `/comunidad` y `/conciertos` | `comunidad/page.tsx`, `conciertos/page.tsx` | Antigravity | Pendiente | `3714108` | Presentar propuesta visual; dejar listo espacio para respuestas/reportes |
 | U-04 | F1 | Coherencia visual de `/perfil/[username]` y `/mi-cuenta` | `perfil/[username]/page.tsx`, `AccountPanel.tsx` | Antigravity | Pendiente | `3714108` | Unificar tipografía, espaciados y estados vacíos |
 | U-05 | F1 | Alinear `/pago` con el nuevo `/pricing` (aclarar simulador) | `pago/page.tsx`, `pricing/` | Antigravity | Pendiente | `3714108` | Conectar estética con `/pricing` y marcar claramente pagos de prueba |
@@ -47,7 +47,9 @@
 2. Si una IA queda a medias sin compilar, guardar el estado en rama temporal:
    ```bash
    git checkout -b wip/<ia>-<id>
-   git add -A && git commit -m "wip(<id>): punto de relevo"
+   git add -- <rutas-revisadas-de-la-tarea>
+   git diff --cached --stat
+   git commit -m "wip(<id>): punto de relevo"
    ```
    *(No subir `.env`, `.local/` ni `.codex-attachments/`.)*
 3. Pegar este **Prompt de Relevo** a la nueva IA:

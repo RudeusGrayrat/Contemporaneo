@@ -1,26 +1,31 @@
 "use client";
 
-import AccountTreeRoundedIcon from "@mui/icons-material/AccountTreeRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
-import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
-import LaunchRoundedIcon from "@mui/icons-material/LaunchRounded";
+import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
+import ClearRoundedIcon from "@mui/icons-material/ClearRounded";
 import MusicNoteRoundedIcon from "@mui/icons-material/MusicNoteRounded";
-import PublishOutlinedIcon from "@mui/icons-material/PublishOutlined";
-import RateReviewOutlinedIcon from "@mui/icons-material/RateReviewOutlined";
-import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import type {
-  StudioAsset,
-  StudioEdition,
-  StudioPart,
-  StudioQualityReport,
-  StudioVersion,
-  StudioWork,
-} from "../types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  formatInstrumentEs,
+  formatOrderStatus,
+  formatQualityStatus,
+  formatStudioAccess,
+  formatStudioLevel,
+  formatStudioStatus,
+  plural,
+} from "../musicXmlClientParser";
+import type { StudioWork } from "../types";
+import UploadWorkWizard from "./UploadWorkWizard";
+import WorkManageDrawer from "./WorkManageDrawer";
+import styles from "./studio.module.css";
 
 type SessionUser = { roles: string[]; displayName: string };
 type ApiError = { error?: string; message?: string | string[] };
+type StudioTab = "all" | "drafts" | "earnings";
+type StatusFilter = "all" | "published" | "draft" | "review" | "blocked";
+
 type CreatorEconomySummary = {
   followersCount: number;
   revenueShareBps: number;
@@ -48,316 +53,34 @@ type CreatorEconomySummary = {
   }>;
 };
 
-const fieldClass = "mt-2 h-11 w-full rounded-md border border-[#d8c8bc] bg-white px-3 text-sm outline-none transition focus:border-[#8d3f21] focus:ring-2 focus:ring-[#8d3f21]/10";
-const statusStyles: Record<string, string> = {
-  draft: "border-[#d8c8bc] bg-[#f5eee8] text-[#6e5143]",
-  review: "border-[#d7aa69] bg-[#fff5df] text-[#815b1d]",
-  published: "border-[#78a882] bg-[#edf8ef] text-[#2f6a3a]",
-  blocked: "border-[#cb8078] bg-[#fff0ef] text-[#8a3028]",
-};
-const qualityStyles: Record<StudioQualityReport["status"], string> = {
-  valid: "border-[#78a882] bg-[#edf8ef] text-[#2f6a3a]",
-  warning: "border-[#d7aa69] bg-[#fff5df] text-[#815b1d]",
-  blocked: "border-[#cb8078] bg-[#fff0ef] text-[#8a3028]",
-};
-
-function formatBytes(bytes: number) {
-  if (bytes < 1024) return bytes + " B";
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-}
-
 function errorMessage(payload: ApiError) {
   if (Array.isArray(payload.message)) return payload.message.join(" ");
-  return payload.message || payload.error || "No se pudo completar la operacion.";
+  return payload.message || payload.error || "No se pudo completar la operación.";
 }
 
 async function jsonRequest<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...init, cache: "no-store" });
-  const payload = (await response.json()) as T & ApiError;
+  const payload = (await response.json().catch(() => ({}))) as T & ApiError;
   if (!response.ok) throw new Error(errorMessage(payload));
   return payload;
 }
 
-function VersionUpload({
-  editionId,
-  disabled,
-  onUploaded,
-}: {
-  editionId: string;
-  disabled: boolean;
-  onUploaded: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-
-  async function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setMessage("");
-    try {
-      const response = await fetch("/api/studio/editions/" + editionId + "/versions", {
-        method: "POST",
-        body: new FormData(event.currentTarget),
-      });
-      const payload = (await response.json()) as { version?: StudioVersion } & ApiError;
-      if (!response.ok) throw new Error(errorMessage(payload));
-      event.currentTarget.reset();
-      const score = payload.version?.validationReport.score;
-      const quality = payload.version?.validationReport.quality;
-      const detected = score?.partCount
-        ? score.partCount + " partes y " + (score.measures ?? 0) + " compases detectados."
-        : "Version validada y preview generado.";
-      if (quality?.status === "blocked") {
-        setMessage("Version bloqueada: " + quality.summary.errors + " errores. " + detected);
-      } else if (quality?.status === "warning") {
-        setMessage("Version recibida con " + quality.summary.warnings + " advertencias. " + detected);
-      } else {
-        setMessage(detected);
-      }
-      await onUploaded();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "No se pudo subir la version.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form onSubmit={upload} className="mt-4 border-t border-[#e3d6cd] pt-4">
-      <div className="grid gap-3 md:grid-cols-4">
-        <label className="text-xs font-bold text-[#4e3b33]">
-          MusicXML obligatorio
-          <input name="score" type="file" accept=".musicxml,.xml" required disabled={disabled || busy} className="mt-2 block w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-[#8d3f21] file:px-3 file:py-2 file:font-bold file:text-white" />
-        </label>
-        <label className="text-xs font-bold text-[#4e3b33]">MIDI opcional<input name="midi" type="file" accept=".mid,.midi" disabled={disabled || busy} className="mt-2 block w-full text-xs" /></label>
-        <label className="text-xs font-bold text-[#4e3b33]">PDF de referencia<input name="pdf" type="file" accept=".pdf" disabled={disabled || busy} className="mt-2 block w-full text-xs" /></label>
-        <label className="text-xs font-bold text-[#4e3b33]">Audio opcional<input name="audio" type="file" accept=".mp3,.wav,.flac,.ogg,.m4a" disabled={disabled || busy} className="mt-2 block w-full text-xs" /></label>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={disabled || busy} className="inline-flex items-center gap-2 rounded-md bg-[#8d3f21] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">
-          <CloudUploadOutlinedIcon fontSize="small" /> {busy ? "Analizando..." : "Subir nueva version"}
-        </button>
-        {message ? <span className="text-xs font-semibold text-[#725a4e]">{message}</span> : null}
-      </div>
-    </form>
-  );
+function statusPillClass(status: string) {
+  if (status === "published") return `${styles.pill} ${styles.pillPublished}`;
+  if (status === "review") return `${styles.pill} ${styles.pillReview}`;
+  if (status === "blocked") return `${styles.pill} ${styles.pillBlocked}`;
+  return `${styles.pill} ${styles.pillDraft}`;
 }
 
-function CreateEdition({
-  work,
-  disabled,
-  onCreated,
-}: {
-  work: StudioWork;
-  disabled: boolean;
-  onCreated: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-
-  async function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setMessage("");
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    try {
-      await jsonRequest("/api/studio/works/" + work.id + "/editions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: data.get("title"),
-          instrument: data.get("instrument"),
-          accessTier: data.get("accessTier"),
-          sourceEditionId: data.get("sourceEditionId") || undefined,
-        }),
-      });
-      form.reset();
-      setMessage("Edicion creada como borrador editorial.");
-      await onCreated();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "No se pudo crear la edicion.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <details className="mt-5 border-t border-[#e3d6cd] pt-4">
-      <summary className="inline-flex cursor-pointer list-none items-center gap-2 text-sm font-bold text-[#8d3f21]">
-        <AccountTreeRoundedIcon fontSize="small" /> Nueva edicion o arreglo
-      </summary>
-      <form onSubmit={create} className="mt-4 grid gap-3 md:grid-cols-[1.2fr_1fr_1fr_0.7fr_auto] md:items-end">
-        <label className="text-xs font-bold">Nombre editorial<input name="title" required minLength={2} placeholder="Arreglo para violin" className={fieldClass} /></label>
-        <label className="text-xs font-bold">Instrumento o ensamble<input name="instrument" required minLength={2} placeholder="Violin y piano" className={fieldClass} /></label>
-        <label className="text-xs font-bold">
-          Basada en
-          <select name="sourceEditionId" className={fieldClass} defaultValue="">
-            <option value="">Edicion independiente</option>
-            {work.editions.map((edition) => <option key={edition.id} value={edition.id}>{edition.title}</option>)}
-          </select>
-        </label>
-        <label className="text-xs font-bold">Acceso<select name="accessTier" className={fieldClass} defaultValue="premium"><option value="free">Gratis</option><option value="premium">Premium</option><option value="mixed">Mixto</option></select></label>
-        <button type="submit" disabled={disabled || busy} className="h-11 rounded-md bg-[#201816] px-4 text-sm font-bold text-white disabled:opacity-50">
-          {busy ? "Creando..." : "Crear edicion"}
-        </button>
-      </form>
-      {message ? <p className="mt-3 text-xs font-semibold text-[#725a4e]">{message}</p> : null}
-      {disabled ? <p className="mt-3 text-xs text-[#8a6250]">La estructura editorial se modifica mientras la obra esta en borrador.</p> : null}
-    </details>
-  );
-}
-
-function PartInventory({ parts }: { parts: StudioPart[] }) {
-  if (!parts.length) {
-    return <p className="py-4 text-xs text-[#75645c]">Las pistas apareceran al validar el primer MusicXML.</p>;
-  }
-
-  return (
-    <div className="mt-4 overflow-hidden rounded-md border border-[#e3d6cd]">
-      <div className="grid grid-cols-[1fr_auto] bg-[#f7f2ed] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#755447]">
-        <span>{parts.length} pistas detectadas</span>
-        <span>{Math.max(...parts.map((part) => part.measureCount))} compases</span>
-      </div>
-      {parts.map((part) => (
-        <div key={part.id} className="grid gap-2 border-t border-[#eadfd7] px-3 py-3 text-xs sm:grid-cols-[1.2fr_1fr_auto_auto] sm:items-center">
-          <span>
-            <strong className="block text-[#30231f]">{part.name}</strong>
-            <span className="text-[#75645c]">{part.sourceId || part.code}</span>
-          </span>
-          <span className="text-[#5e4940]">{part.instrument}</span>
-          <span className="text-[#75645c]">{part.staffCount} {part.staffCount === 1 ? "pentagrama" : "pentagramas"} · MIDI {part.midiProgram ?? "n/d"}</span>
-          <span className="font-bold text-[#8d3f21]">{part.supportsTablature ? "Tab disponible" : "Partitura"}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function QualityReport({ report }: { report?: StudioQualityReport }) {
-  if (!report) return null;
-
-  const visibleIssues = report.issues
-    .filter((issue) => issue.severity !== "info")
-    .slice(0, 8);
-  const hiddenIssues = report.summary.errors + report.summary.warnings - visibleIssues.length;
-
-  return (
-    <section className="mt-4 border-t border-[#e3d6cd] pt-4" aria-label="Control de calidad musical">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h5 className="text-sm font-bold text-[#30231f]">Control de calidad musical</h5>
-          <p className="mt-1 text-xs text-[#75645c]">
-            {report.metrics.parts} pistas · {report.metrics.measures} compases · {report.metrics.notes} notas analizadas
-          </p>
-        </div>
-        <span className={"rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.1em] " + qualityStyles[report.status]}>
-          {report.status === "valid" ? "Aprobada" : report.status === "warning" ? "Requiere revision" : "Bloqueada"}
-        </span>
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs font-semibold text-[#68574f]">
-        <span>{report.summary.errors} errores</span>
-        <span>{report.summary.warnings} advertencias</span>
-        <span>{report.summary.infos} observaciones</span>
-      </div>
-
-      {visibleIssues.length ? (
-        <div className="mt-3 divide-y divide-[#eadfd7] border-y border-[#eadfd7]">
-          {visibleIssues.map((issue, index) => (
-            <div key={issue.code + "-" + (issue.partId ?? "score") + "-" + (issue.measure ?? 0) + "-" + index} className="grid gap-1 py-3 text-xs sm:grid-cols-[90px_1fr]">
-              <span className={issue.severity === "error" ? "font-bold text-[#9a332b]" : "font-bold text-[#815b1d]"}>
-                {issue.severity === "error" ? "Error" : "Advertencia"}
-              </span>
-              <span>
-                <strong className="text-[#30231f]">{issue.partName || "Partitura"}{issue.measure ? " · compas " + issue.measure : ""}</strong>
-                <span className="mt-0.5 block text-[#68574f]">{issue.message}</span>
-                <code className="mt-1 block text-[10px] text-[#8a7469]">{issue.code}</code>
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="mt-3 text-xs font-semibold text-[#2f6a3a]">No se detectaron errores ni advertencias editoriales.</p>
-      )}
-      {hiddenIssues > 0 || report.summary.truncatedIssues > 0 ? (
-        <p className="mt-2 text-xs text-[#75645c]">
-          {hiddenIssues + report.summary.truncatedIssues} incidencias adicionales conservadas en el informe tecnico.
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
-function AssetRow({ asset }: { asset: StudioAsset }) {
-  const [busy, setBusy] = useState(false);
-
-  async function openAsset() {
-    setBusy(true);
-    try {
-      const disposition = asset.downloadable ? "attachment" : "inline";
-      const payload = await jsonRequest<{ url: string }>("/api/studio/assets/" + asset.id + "/access-url?disposition=" + disposition);
-      window.location.assign(payload.url);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="grid gap-2 border-t border-[#eadfd7] py-3 text-xs sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
-      <span className="min-w-0">
-        <strong className="block truncate text-[#30231f]">{asset.originalName}</strong>
-        <span className="text-[#75645c]">{asset.kind} · {asset.code}</span>
-      </span>
-      <span className="font-mono text-[11px] text-[#75645c]">{asset.checksum.slice(0, 12)}</span>
-      <span className="text-[#75645c]">{formatBytes(asset.sizeBytes)}</span>
-      <button type="button" onClick={openAsset} disabled={busy} className="inline-flex items-center justify-center gap-1 rounded-md border border-[#d8c8bc] px-3 py-2 font-bold text-[#8d3f21] disabled:opacity-50">
-        <LaunchRoundedIcon sx={{ fontSize: 15 }} /> {asset.downloadable ? "Descargar" : "Abrir"}
-      </button>
-    </div>
-  );
-}
-
-function EditionPanel({
-  edition,
-  work,
-  canUpload,
-  onUploaded,
-}: {
-  edition: StudioEdition;
-  work: StudioWork;
-  canUpload: boolean;
-  onUploaded: () => Promise<void>;
-}) {
-  const latest = edition.versions[0];
-  const source = work.editions.find((item) => item.id === edition.sourceEditionId);
-
-  return (
-    <section className="mt-5 border-t border-[#d8c8bc] pt-5">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="font-serif text-xl font-bold">{edition.title}</h4>
-            <span className={"rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase " + statusStyles[edition.status]}>{edition.status}</span>
-            {edition.sourceEditionId ? <span className="rounded-full border border-[#d9bcae] bg-[#fff7f2] px-2 py-0.5 text-[10px] font-bold uppercase text-[#8d3f21]">Arreglo derivado</span> : null}
-          </div>
-          <p className="mt-1 text-xs text-[#68574f]">
-            {edition.instrument} · {edition.accessTier}
-            {source ? " · basada en " + source.title : ""}
-          </p>
-        </div>
-        <span className={latest?.validationReport.quality ? "rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase " + qualityStyles[latest.validationReport.quality.status] : "text-xs font-bold text-[#68574f]"}>
-          {latest ? "Version " + latest.version + " · " + latest.validationStatus : "Sin archivos"}
-        </span>
-      </div>
-
-      <PartInventory parts={edition.parts} />
-      <QualityReport report={latest?.validationReport.quality} />
-      <VersionUpload editionId={edition.id} disabled={!canUpload} onUploaded={onUploaded} />
-      {latest?.assets.length ? <div className="mt-3">{latest.assets.map((asset) => <AssetRow key={asset.id} asset={asset} />)}</div> : null}
-    </section>
-  );
+function getWorkSummaryMeta(work: StudioWork) {
+  const firstEd = work.editions[0];
+  const latestVer = firstEd?.versions[0];
+  const qualityStatus = latestVer?.validationReport.quality?.status ?? latestVer?.validationStatus;
+  const partCount = firstEd?.parts.length ?? 0;
+  const measureCount = firstEd?.parts.length
+    ? Math.max(...firstEd.parts.map((p) => p.measureCount))
+    : latestVer?.validationReport.score?.measures ?? 0;
+  return { hasVersion: work.editions.some((e) => e.versions.length > 0), qualityStatus, partCount, measureCount };
 }
 
 export default function CreatorStudio() {
@@ -365,7 +88,11 @@ export default function CreatorStudio() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [economy, setEconomy] = useState<CreatorEconomySummary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
+  const [mode, setMode] = useState<"home" | "wizard">("home");
+  const [tab, setTab] = useState<StudioTab>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
+  const [selectedWorkId, setSelectedWorkId] = useState<string | null>(null);
   const [actionId, setActionId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -382,7 +109,7 @@ export default function CreatorStudio() {
       setUser(session.user);
       if (eco) setEconomy(eco);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "No se pudo cargar Creator Studio.");
+      setError(caught instanceof Error ? caught.message : "No se pudo cargar tu estudio.");
     } finally {
       setLoading(false);
     }
@@ -390,7 +117,6 @@ export default function CreatorStudio() {
 
   useEffect(() => {
     let active = true;
-
     async function initialLoad() {
       try {
         const [catalog, session, eco] = await Promise.all([
@@ -404,77 +130,32 @@ export default function CreatorStudio() {
         if (eco) setEconomy(eco);
       } catch (caught) {
         if (active) {
-          setError(caught instanceof Error ? caught.message : "No se pudo cargar Creator Studio.");
+          setError(caught instanceof Error ? caught.message : "No se pudo cargar tu estudio.");
         }
       } finally {
         if (active) setLoading(false);
       }
     }
-
     void initialLoad();
     return () => {
       active = false;
     };
   }, []);
 
-  async function createWork(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setCreating(true);
-    setError("");
-    setNotice("");
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    const tags = String(form.get("tags") || "").split(",").map((tag) => tag.trim()).filter(Boolean);
-    const tempo = String(form.get("tempo") || "").trim();
-    const rawPriceUsd = String(form.get("priceUsd") || "").trim();
-    const priceCents = rawPriceUsd ? Math.round(Number(rawPriceUsd) * 100) : undefined;
-    const youtubeUrl = String(form.get("youtubeUrl") || "").trim();
-
-    try {
-      await jsonRequest("/api/studio/works", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: form.get("title"),
-          summary: form.get("summary"),
-          composer: form.get("composer"),
-          arranger: form.get("arranger") || undefined,
-          instrument: form.get("instrument"),
-          level: form.get("level"),
-          tempo: tempo ? Number(tempo) : undefined,
-          musicalKey: form.get("musicalKey") || undefined,
-          timeSignature: form.get("timeSignature") || undefined,
-          accessTier: form.get("accessTier"),
-          priceCents: priceCents && priceCents > 0 ? priceCents : undefined,
-          youtubeUrl: youtubeUrl || undefined,
-          licenseCode: form.get("licenseCode"),
-          tags,
-        }),
-      });
-      formElement.reset();
-      setNotice("Borrador creado. Ya puedes adjuntar su primera version.");
-      await load();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "No se pudo crear la obra.");
-    } finally {
-      setCreating(false);
-    }
-  }
-
   async function transition(work: StudioWork, action: "submit" | "publish" | "reopen") {
     setActionId(work.id + action);
     setError("");
     setNotice("");
     try {
-      await jsonRequest("/api/studio/works/" + work.id + "/" + action, {
+      await jsonRequest(`/api/studio/works/${work.id}/${action}`, {
         method: action === "publish" ? "PATCH" : "POST",
       });
       setNotice(
         action === "publish"
-          ? "Obra publicada en el catálogo."
+          ? `«${work.title}» ya está publicada en la biblioteca.`
           : action === "reopen"
-            ? "Obra reabierta como borrador editorial. Ya puedes subir nuevas versiones o crear ediciones."
-            : "Obra enviada a revisión.",
+            ? `«${work.title}» se reabrió como borrador. Ya puedes editar sus versiones o añadir ediciones.`
+            : `«${work.title}» fue enviada a revisión editorial.`,
       );
       await load();
     } catch (caught) {
@@ -485,225 +166,475 @@ export default function CreatorStudio() {
   }
 
   const isAdmin = user?.roles.includes("admin") ?? false;
+  const draftAndReviewCount = useMemo(
+    () => works.filter((w) => w.status !== "published").length,
+    [works],
+  );
+
+  const visibleWorks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return works.filter((work) => {
+      if (tab === "drafts" && work.status === "published") return false;
+      if (statusFilter !== "all" && work.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        work.title.toLowerCase().includes(q) ||
+        work.composer.toLowerCase().includes(q) ||
+        work.instrument.toLowerCase().includes(q)
+      );
+    });
+  }, [search, statusFilter, tab, works]);
+
+  const selectedWork = selectedWorkId ? works.find((w) => w.id === selectedWorkId) ?? null : null;
+
+  const minPayoutCents = economy?.minPayoutCents ?? 2500;
+  const balanceCents = economy?.earnings.availableBalanceCents ?? 0;
+  const payoutProgress = Math.min(100, Math.round((balanceCents / Math.max(1, minPayoutCents)) * 100));
+
+  if (mode === "wizard") {
+    return (
+      <div className={styles.studioRoot}>
+        <UploadWorkWizard
+          isAdmin={isAdmin}
+          onCancel={() => setMode("home")}
+          onCompleted={async (createdWorkId, msg) => {
+            setMode("home");
+            setNotice(msg);
+            await load();
+            setSelectedWorkId(createdWorkId);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className="mx-auto max-w-[1450px]">
-      <header className="flex flex-col gap-3 border-b border-[#d8c8bc] pb-6 md:flex-row md:items-end md:justify-between">
+    <div className={styles.studioRoot}>
+      {/* Cabecera compacta */}
+      <header className="flex flex-col justify-between gap-4 border-b border-[#e4d6c9] pb-6 md:flex-row md:items-end">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8d3f21]">Contenido privado</p>
-          <h1 className="mt-2 font-serif text-4xl font-bold">Creator Studio</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-[#68574f]">Cada obra puede contener varias ediciones. El sistema analiza las pistas del MusicXML, genera el preview y conserva la procedencia de cada arreglo.</p>
+          <p className={styles.eyebrow}>Estudio del creador</p>
+          <h1 className={`${styles.serifHeading} mt-1.5 text-4xl font-bold text-[#241612]`}>
+            Tu taller musical
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[#6b584d]">
+            Sube partituras MusicXML, gestiona ediciones y arreglos, y sigue el rendimiento de tus obras.
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2 text-xs font-bold">
-          <Link href="/laboratorio-partituras" className="rounded-md border border-[#c89278] bg-[#fff9f4] px-3 py-2 text-[#8d3f21] hover:bg-[#f7ece4]">Compartir creación</Link>
-          <span className="rounded-md border border-[#d8c8bc] bg-white px-3 py-2">Max. 25 MB por archivo</span>
-          <span className="rounded-md border border-[#d8c8bc] bg-white px-3 py-2">Privado hasta publicar</span>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link href="/laboratorio-partituras" className={styles.secondaryBtn}>
+            Laboratorio de partituras
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setNotice("");
+              setError("");
+              setMode("wizard");
+            }}
+            className={styles.primaryBtn}
+          >
+            <AddRoundedIcon sx={{ fontSize: 19 }} />
+            Subir partitura
+          </button>
         </div>
       </header>
 
-      {error ? <div className="mt-5 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
-      {notice ? <div className="mt-5 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</div> : null}
+      {error ? (
+        <div role="alert" className="mt-5 rounded-xl border border-[#e3b8ad] bg-[#fdf1ed] px-4 py-3 text-sm font-medium text-[#8a3023]">
+          {error}
+        </div>
+      ) : null}
+      {notice ? (
+        <div role="status" className="mt-5 rounded-xl border border-[#c5ddc9] bg-[#eef7ef] px-4 py-3 text-sm font-medium text-[#2b6536]">
+          {notice}
+        </div>
+      ) : null}
 
+      {/* Franja compacta de 4 KPIs */}
       {economy ? (
-        <section className="mt-6 rounded-lg border border-[#d8c8bc] bg-white p-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#8d3f21]">Monetización del creador</p>
-              <h2 className="mt-1 font-serif text-2xl font-bold">Tus ingresos, seguidores y encargos</h2>
-            </div>
-            <span className="rounded-full bg-[#f7ece4] px-3 py-1 text-xs font-bold text-[#8d3f21]">
-              Reparto ventas directas: {Math.round(economy.revenueShareBps / 100)}% creador / {100 - Math.round(economy.revenueShareBps / 100)}% plataforma
+        <section className={`${styles.kpiGrid} mt-6`} aria-label="Resumen de monetización">
+          <div className={styles.kpiCard}>
+            <span className="text-xs font-medium text-[#6f5c52]">Seguidores del canal</span>
+            <strong className="mt-1 block text-2xl font-bold text-[#241612] tabular-nums">
+              {economy.followersCount}
+            </strong>
+            <span className="text-[11px] text-[#837167]">Lectores y músicos suscritos</span>
+          </div>
+          <div className={styles.kpiCard}>
+            <span className="text-xs font-medium text-[#6f5c52]">
+              Ventas sueltas (tu {Math.round(economy.revenueShareBps / 100)}%)
+            </span>
+            <strong className="mt-1 block text-2xl font-bold text-[#241612] tabular-nums">
+              ${(economy.earnings.directNetCents / 100).toFixed(2)} USD
+            </strong>
+            <span className="text-[11px] text-[#837167]">
+              {plural(economy.earnings.directSalesCount, "obra vendida", "obras vendidas")}
             </span>
           </div>
-
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-md border border-[#eadfd7] bg-[#fffaf6] p-4">
-              <span className="text-xs text-[#68574f]">Seguidores del canal</span>
-              <strong className="mt-1 block text-2xl font-bold">{economy.followersCount}</strong>
-            </div>
-            <div className="rounded-md border border-[#eadfd7] bg-[#fffaf6] p-4">
-              <span className="text-xs text-[#68574f]">Ventas sueltas (tu 70% neto)</span>
-              <strong className="mt-1 block text-2xl font-bold">
-                ${(economy.earnings.directNetCents / 100).toFixed(2)} USD
-              </strong>
-              <span className="text-[11px] text-[#7a6860]">{economy.earnings.directSalesCount} obras vendidas</span>
-            </div>
-            <div className="rounded-md border border-[#eadfd7] bg-[#fffaf6] p-4">
-              <span className="text-xs text-[#68574f]">Pool de Membresías ({economy.earnings.poolSharePercent}%)</span>
-              <strong className="mt-1 block text-2xl font-bold">
-                ${(economy.earnings.estimatedPoolShareCents / 100).toFixed(2)} USD
-              </strong>
-              <span className="text-[11px] text-[#7a6860]">Bolsa mensual por uso de miembros</span>
-            </div>
-            <div className="rounded-md border border-[#eadfd7] bg-[#fffaf6] p-4">
-              <span className="text-xs text-[#68574f]">Saldo acumulado (retiro mín. ${(economy.minPayoutCents / 100).toFixed(0)})</span>
-              <strong className="mt-1 block text-2xl font-bold text-[#8d3f21]">
-                ${(economy.earnings.availableBalanceCents / 100).toFixed(2)} USD
-              </strong>
-              <span className="text-[11px] font-semibold text-[#68574f]">
-                {economy.canRequestPayout ? "Elegible para retiro" : "Acumulando hacia el mínimo"}
-              </span>
-            </div>
+          <div className={styles.kpiCard}>
+            <span className="text-xs font-medium text-[#6f5c52]">
+              Fondo de membresías ({economy.earnings.poolSharePercent}%)
+            </span>
+            <strong className="mt-1 block text-2xl font-bold text-[#241612] tabular-nums">
+              ${(economy.earnings.estimatedPoolShareCents / 100).toFixed(2)} USD
+            </strong>
+            <span className="text-[11px] text-[#837167]">Reparto mensual por uso</span>
           </div>
-
-          {economy.orders.length > 0 ? (
-            <div className="mt-5 border-t border-[#eadfd7] pt-4">
-              <h3 className="text-sm font-bold text-[#201816]">Encargos personalizados recibidos ({economy.orders.length})</h3>
-              <div className="mt-3 space-y-2">
-                {economy.orders.map((order) => (
-                  <div key={order.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#e3d6cd] bg-[#fffdfb] p-3 text-xs">
-                    <div className="min-w-0 flex-1">
-                      <strong className="text-[#201816]">{order.songTitle}</strong>
-                      <span className="ml-2 text-[#68574f]">
-                        · {order.instrument} ({order.targetLevel}) · Pedido por @{order.requester.username}
-                      </span>
-                      <p className="mt-1 text-[#5f514c]">{order.notes}</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-[#8d3f21]">
-                        Tu 80%: ${(order.creatorShareCents / 100).toFixed(2)} USD
-                      </span>
-                      <span className="rounded-full border border-[#d8c8bc] px-2.5 py-0.5 text-[10px] font-bold uppercase">
-                        {order.status}
-                      </span>
-                      {order.status === "pending" ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await jsonRequest(`/api/economy/orders/${order.id}/status`, {
-                                method: "PATCH",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ status: "accepted" }),
-                              });
-                              await load();
-                            }}
-                            className="rounded bg-[#8d3f21] px-2.5 py-1 font-bold text-white"
-                          >
-                            Aceptar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await jsonRequest(`/api/economy/orders/${order.id}/status`, {
-                                method: "PATCH",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ status: "declined" }),
-                              });
-                              await load();
-                            }}
-                            className="rounded border border-[#d8c8bc] px-2.5 py-1 font-bold text-[#68574f]"
-                          >
-                            Declinar
-                          </button>
-                        </>
-                      ) : order.status === "accepted" ? (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await jsonRequest(`/api/economy/orders/${order.id}/status`, {
-                              method: "PATCH",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ status: "completed" }),
-                            });
-                            await load();
-                          }}
-                          className="rounded bg-[#2f6a3a] px-2.5 py-1 font-bold text-white"
-                        >
-                          Marcar entregado
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
+          <div className={styles.kpiCard}>
+            <span className="text-xs font-medium text-[#6f5c52]">
+              Saldo disponible (mín. ${(minPayoutCents / 100).toFixed(0)})
+            </span>
+            <strong className="mt-1 block text-2xl font-bold text-[#933a20] tabular-nums">
+              ${(balanceCents / 100).toFixed(2)} USD
+            </strong>
+            <div className={styles.progressTrack} aria-hidden="true">
+              <div className={styles.progressFill} style={{ width: `${payoutProgress}%` }} />
             </div>
-          ) : null}
+            <span className="mt-1 block text-[11px] text-[#7a685e]">
+              {economy.canRequestPayout ? "Listo para retirar" : `${payoutProgress}% hacia el retiro mínimo`}
+            </span>
+          </div>
         </section>
       ) : null}
 
-      <section className="mt-6 border-b border-[#d8c8bc] pb-7">
-        <div className="mb-4 flex items-center gap-2"><AddRoundedIcon className="text-[#8d3f21]" /><h2 className="font-serif text-2xl font-bold">Nueva obra</h2></div>
-        <form onSubmit={createWork} className="grid gap-x-4 gap-y-3 md:grid-cols-4">
-          <label className="text-xs font-bold">Titulo<input name="title" required minLength={2} maxLength={140} className={fieldClass} /></label>
-          <label className="text-xs font-bold">Compositor<input name="composer" required minLength={2} className={fieldClass} /></label>
-          <label className="text-xs font-bold">Arreglista<input name="arranger" className={fieldClass} /></label>
-          <label className="text-xs font-bold">Instrumento<input name="instrument" required minLength={2} className={fieldClass} /></label>
-          <label className="text-xs font-bold md:col-span-2">Descripcion<textarea name="summary" required minLength={10} maxLength={2000} className={fieldClass + " min-h-24 py-3"} /></label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="text-xs font-bold">Dificultad<select name="level" className={fieldClass} defaultValue="beginner"><option value="beginner">Inicial / Principiante</option><option value="intermediate">Intermedio</option><option value="advanced">Avanzado</option><option value="virtuoso">Virtuoso</option></select></label>
-            <label className="text-xs font-bold">Monetización<select name="accessTier" className={fieldClass} defaultValue="premium"><option value="free">Gratis (ganar seguidores)</option><option value="premium">Membresía + Venta suelta</option><option value="single_sale">Venta suelta exclusiva</option><option value="mixed">Mixto</option></select></label>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <label className="text-xs font-bold">Tempo<input name="tempo" type="number" min={20} max={400} className={fieldClass} /></label>
-            <label className="text-xs font-bold">Tonalidad<input name="musicalKey" placeholder="Am" className={fieldClass} /></label>
-            <label className="text-xs font-bold">Compas<input name="timeSignature" placeholder="4/4" pattern="[0-9]{1,2}/[0-9]{1,2}" className={fieldClass} /></label>
-          </div>
-          <label className="text-xs font-bold">Precio suelto opcional (USD)<input name="priceUsd" type="number" min={0} max={500} step="0.01" placeholder="Ej. 4.99 (recibes 70%)" className={fieldClass} /></label>
-          <label className="text-xs font-bold">Video YouTube opcional ($0 servidor)<input name="youtubeUrl" placeholder="https://youtu.be/..." className={fieldClass} /></label>
-          <label className="text-xs font-bold">Etiquetas separadas por coma<input name="tags" placeholder="guitarra, facil, acustico" className={fieldClass} /></label>
-          <label className="text-xs font-bold">Licencia<select name="licenseCode" className={fieldClass} defaultValue="platform-standard"><option value="platform-standard">Estandar Contemporaneo</option><option value="all-rights-reserved">Todos los derechos reservados</option></select></label>
-          <button type="submit" disabled={creating} className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-md bg-[#201816] px-4 text-sm font-bold text-white disabled:opacity-50"><AddRoundedIcon fontSize="small" /> {creating ? "Creando..." : "Crear borrador"}</button>
-        </form>
-      </section>
-
-      <section className="mt-7">
-        <div className="mb-4 flex items-center justify-between"><h2 className="font-serif text-2xl font-bold">Obras y ediciones</h2><span className="text-sm font-semibold text-[#68574f]">{works.length} obras</span></div>
-        {loading ? <p className="py-8 text-sm text-[#68574f]">Cargando catalogo privado...</p> : null}
-        {!loading && !works.length ? <p className="border-y border-[#d8c8bc] py-8 text-sm text-[#68574f]">Aun no hay borradores.</p> : null}
-
-        <div className="grid gap-4">
-          {works.map((work) => {
-            const hasVersion = work.editions.some((edition) => edition.versions.length > 0);
-            const hasPublishableVersion = work.editions.some((edition) =>
-              edition.versions.some((version) => version.validationStatus === "valid" || version.validationStatus === "warning"),
-            );
-            const canUpload = work.status === "draft" || work.status === "review";
-            return (
-              <article key={work.id} className="rounded-lg border border-[#d8c8bc] bg-white p-5 shadow-sm">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-serif text-2xl font-bold">{work.title}</h3>
-                      <span className={"rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.1em] " + statusStyles[work.status]}>{work.status}</span>
-                      <span className="rounded-full border border-[#d8c8bc] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-[#68574f]">{work.accessTier}</span>
-                      {work.priceCents ? (
-                        <span className="rounded-full bg-[#f7ece4] px-2.5 py-1 text-[10px] font-bold text-[#8d3f21]">
-                          ${(work.priceCents / 100).toFixed(2)} USD
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-2 text-sm text-[#68574f]">{work.composer} · {work.instrument} · {work.level} · {work.editions.length} ediciones</p>
-                    <p className="mt-2 max-w-3xl text-sm leading-6 text-[#68574f]">{work.summary}</p>
-                    {work.reviewNote ? <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{work.reviewNote}</p> : null}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {hasVersion ? <Link href={"/workspace/" + work.slug} className="inline-flex items-center gap-2 rounded-md border border-[#d8c8bc] px-3 py-2 text-sm font-bold text-[#8d3f21]"><MusicNoteRoundedIcon fontSize="small" /> Abrir reproductor</Link> : null}
-                    {(work.status === "blocked" || work.status === "published") ? (
-                      <button
-                        type="button"
-                        onClick={() => transition(work, "reopen")}
-                        disabled={actionId === work.id + "reopen"}
-                        className="inline-flex items-center gap-2 rounded-md border border-[#c89278] bg-[#fff8f3] px-3 py-2 text-sm font-bold text-[#8d3f21] transition hover:bg-[#f7ece4] disabled:opacity-50"
-                      >
-                        <RestartAltRoundedIcon fontSize="small" />
-                        {work.status === "blocked" ? "Reabrir para corregir" : "Nueva revisión en borrador"}
-                      </button>
-                    ) : null}
-                    {work.status === "draft" && hasVersion ? <button type="button" onClick={() => transition(work, "submit")} disabled={!hasPublishableVersion || actionId === work.id + "submit"} title={hasPublishableVersion ? undefined : "Corrige los errores bloqueantes y sube una nueva version"} className="inline-flex items-center gap-2 rounded-md bg-[#8d3f21] px-3 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"><RateReviewOutlinedIcon fontSize="small" /> Enviar a revision</button> : null}
-                    {work.status === "review" && isAdmin ? <button type="button" onClick={() => transition(work, "publish")} disabled={actionId === work.id + "publish"} className="inline-flex items-center gap-2 rounded-md bg-[#2f6a3a] px-3 py-2 text-sm font-bold text-white disabled:opacity-50"><PublishOutlinedIcon fontSize="small" /> Publicar</button> : null}
-                  </div>
-                </div>
-
-                <CreateEdition work={work} disabled={work.status !== "draft"} onCreated={load} />
-                {work.editions.map((edition) => (
-                  <EditionPanel key={edition.id} edition={edition} work={work} canUpload={canUpload} onUploaded={load} />
-                ))}
-              </article>
-            );
-          })}
+      {/* Pestañas principales */}
+      <div className="mt-7 space-y-5">
+        <div className={styles.tabsBar} role="tablist" aria-label="Secciones del estudio">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "all"}
+            onClick={() => {
+              setTab("all");
+              setStatusFilter("all");
+            }}
+            className={`${styles.tabBtn} ${tab === "all" ? styles.tabBtnActive : ""}`}
+          >
+            Mis obras
+            <span className={styles.tabCount}>{works.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "drafts"}
+            onClick={() => {
+              setTab("drafts");
+              setStatusFilter("all");
+            }}
+            className={`${styles.tabBtn} ${tab === "drafts" ? styles.tabBtnActive : ""}`}
+          >
+            Borradores y revisión
+            <span className={styles.tabCount}>{draftAndReviewCount}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "earnings"}
+            onClick={() => setTab("earnings")}
+            className={`${styles.tabBtn} ${tab === "earnings" ? styles.tabBtnActive : ""}`}
+          >
+            Ingresos y encargos
+            {economy && economy.orders.length > 0 ? (
+              <span className={styles.tabCount}>{economy.orders.length}</span>
+            ) : null}
+          </button>
         </div>
-      </section>
+
+        {tab !== "earnings" ? (
+          <>
+            {/* Buscador + chips de estado */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className={styles.searchShell}>
+                <SearchRoundedIcon className="shrink-0 text-[#933a20]" sx={{ fontSize: 18 }} />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar por título, compositor o instrumento…"
+                  aria-label="Buscar en mis obras"
+                  className={styles.searchInput}
+                />
+                {search ? (
+                  <button
+                    type="button"
+                    aria-label="Borrar búsqueda"
+                    onClick={() => setSearch("")}
+                    className="grid h-6 w-6 place-items-center rounded-full text-[#7a685e] hover:bg-[#f2e8de]"
+                  >
+                    <ClearRoundedIcon sx={{ fontSize: 14 }} />
+                  </button>
+                ) : null}
+              </div>
+
+              {tab === "all" ? (
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por estado">
+                  {(
+                    [
+                      ["all", "Todas"],
+                      ["published", "Publicadas"],
+                      ["draft", "Borradores"],
+                      ["review", "En revisión"],
+                      ["blocked", "Con ajustes"],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      aria-pressed={statusFilter === val}
+                      onClick={() => setStatusFilter(val)}
+                      className={`${styles.filterChip} ${statusFilter === val ? styles.filterChipActive : ""}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            {loading ? (
+              <div className="space-y-2.5">
+                {[1, 2, 3, 4].map((i) => (
+                  <div
+                    key={i}
+                    className="h-20 animate-pulse rounded-xl border border-[#e6d9cc] bg-[#fffdf9]"
+                  />
+                ))}
+              </div>
+            ) : !visibleWorks.length ? (
+              <div className="rounded-2xl border border-[#e6d9cc] bg-[#fffdf9] px-6 py-14 text-center">
+                <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-[#f4e2d5] text-[#933a20]">
+                  <MusicNoteRoundedIcon />
+                </span>
+                <h2 className={`${styles.serifHeading} mt-3 text-2xl font-bold text-[#241612]`}>
+                  {works.length === 0
+                    ? "Aún no tienes obras en tu estudio"
+                    : "Ninguna obra coincide con este filtro"}
+                </h2>
+                <p className="mx-auto mt-1.5 max-w-md text-sm text-[#6b584d]">
+                  {works.length === 0
+                    ? "Sube tu primer archivo MusicXML y rellenaremos la ficha automáticamente."
+                    : "Prueba otra palabra clave o vuelve a ver todas tus obras."}
+                </p>
+                {works.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setMode("wizard")}
+                    className={`${styles.primaryBtn} mt-5`}
+                  >
+                    <AddRoundedIcon sx={{ fontSize: 18 }} />
+                    Subir primera partitura
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setStatusFilter("all");
+                    }}
+                    className={`${styles.secondaryBtn} mt-5`}
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className={styles.worksList}>
+                {visibleWorks.map((work) => {
+                  const meta = getWorkSummaryMeta(work);
+                  return (
+                    <div key={work.id} className={styles.workRow}>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className={`${styles.serifHeading} truncate text-xl font-bold text-[#241612]`}>
+                            {work.title}
+                          </h3>
+                          <span className={statusPillClass(work.status)}>
+                            {formatStudioStatus(work.status)}
+                          </span>
+                          {meta.qualityStatus && meta.qualityStatus !== "valid" ? (
+                            <span
+                              className={`${styles.pill} ${
+                                meta.qualityStatus === "blocked" ? styles.pillBlocked : styles.pillReview
+                              }`}
+                            >
+                              {formatQualityStatus(meta.qualityStatus)}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 truncate text-xs text-[#6f5c52]">
+                          {work.composer} · {formatInstrumentEs(work.instrument)} ·{" "}
+                          {formatStudioLevel(work.level)}
+                          {meta.measureCount > 0
+                            ? ` · ${plural(meta.measureCount, "compás", "compases")}`
+                            : ""}
+                          {meta.partCount > 1 ? ` · ${plural(meta.partCount, "pista", "pistas")}` : ""}
+                          {` · ${plural(work.editions.length, "edición", "ediciones")}`}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={styles.pill}>{formatStudioAccess(work.accessTier)}</span>
+                        {work.priceCents ? (
+                          <span className={`${styles.pill} ${styles.pillCopper} tabular-nums`}>
+                            ${(work.priceCents / 100).toFixed(2)} USD
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {meta.hasVersion ? (
+                          <Link
+                            href={`/workspace/${work.slug}`}
+                            className="inline-flex h-9 items-center gap-1 rounded-full border border-[#e3d5c8] bg-[#fffdf9] px-3 text-xs font-semibold text-[#5b473e] transition hover:border-[#933a20] hover:text-[#933a20]"
+                          >
+                            <MusicNoteRoundedIcon sx={{ fontSize: 15 }} />
+                            Estudio
+                          </Link>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedWorkId(work.id)}
+                          className="inline-flex h-9 items-center gap-1 rounded-full border border-[#241612] bg-[#241612] px-3.5 text-xs font-bold text-[#fffaf4] transition hover:border-[#933a20] hover:bg-[#933a20]"
+                        >
+                          Gestionar
+                          <ArrowForwardRoundedIcon sx={{ fontSize: 14 }} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          /* Pestaña Ingresos y encargos */
+          <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
+            <div className="rounded-2xl border border-[#e6d9cc] bg-[#fffdf9] p-6">
+              <h2 className={`${styles.serifHeading} text-2xl font-bold text-[#241612]`}>
+                Encargos personalizados
+              </h2>
+              {economy && economy.orders.length > 0 ? (
+                <div className="mt-4 space-y-3">
+                  {economy.orders.map((order) => (
+                    <div
+                      key={order.id}
+                      className="rounded-xl border border-[#e8dbd0] bg-[#fcf9f5] p-4 text-xs"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <strong className="text-sm text-[#241612]">{order.songTitle}</strong>
+                          <p className="mt-0.5 text-[#6f5c52]">
+                            {formatInstrumentEs(order.instrument)} ({formatStudioLevel(order.targetLevel)}) ·
+                            Pedido por @{order.requester.username}
+                          </p>
+                        </div>
+                        <span className={styles.pill}>{formatOrderStatus(order.status)}</span>
+                      </div>
+                      <p className="mt-2 leading-5 text-[#5b483f]">{order.notes}</p>
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#efe5dc] pt-3">
+                        <strong className="text-[#933a20]">
+                          Tu 80%: ${(order.creatorShareCents / 100).toFixed(2)} USD
+                        </strong>
+                        <div className="flex gap-2">
+                          {order.status === "pending" ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await jsonRequest(`/api/economy/orders/${order.id}/status`, {
+                                    method: "PATCH",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ status: "accepted" }),
+                                  });
+                                  await load();
+                                }}
+                                className="rounded-full bg-[#933a20] px-3 py-1 font-bold text-white"
+                              >
+                                Aceptar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await jsonRequest(`/api/economy/orders/${order.id}/status`, {
+                                    method: "PATCH",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ status: "declined" }),
+                                  });
+                                  await load();
+                                }}
+                                className="rounded-full border border-[#dfd0c2] px-3 py-1 font-bold text-[#6f5c52]"
+                              >
+                                Declinar
+                              </button>
+                            </>
+                          ) : order.status === "accepted" ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await jsonRequest(`/api/economy/orders/${order.id}/status`, {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ status: "completed" }),
+                                });
+                                await load();
+                              }}
+                              className="rounded-full bg-[#2b6536] px-3 py-1 font-bold text-white"
+                            >
+                              Marcar entregado
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-3 text-sm leading-6 text-[#6b584d]">
+                  Aún no tienes encargos recibidos. Cuando otros músicos soliciten arreglos desde tu
+                  perfil público, aparecerán aquí.
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-[#e6d9cc] bg-[#fffdf9] p-6">
+              <h2 className={`${styles.serifHeading} text-2xl font-bold text-[#241612]`}>
+                Cómo funcionan tus ingresos
+              </h2>
+              <ul className="mt-4 space-y-3 text-sm leading-6 text-[#5f4d44]">
+                <li>
+                  <strong className="text-[#241612]">Ventas sueltas:</strong> recibes el 70% neto de
+                  cada edición que compran los músicos.
+                </li>
+                <li>
+                  <strong className="text-[#241612]">Fondo de membresías:</strong> una bolsa mensual
+                  se reparte según el tiempo de estudio en tus obras.
+                </li>
+                <li>
+                  <strong className="text-[#241612]">Encargos a medida:</strong> conservas el 80% de
+                  cada arreglo solicitado desde tu perfil.
+                </li>
+                <li>
+                  <strong className="text-[#241612]">Retiros:</strong> disponibles al alcanzar el
+                  mínimo acumulado de ${(minPayoutCents / 100).toFixed(0)} USD.
+                </li>
+              </ul>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {selectedWork ? (
+        <WorkManageDrawer
+          work={selectedWork}
+          isAdmin={isAdmin}
+          actionId={actionId}
+          onClose={() => setSelectedWorkId(null)}
+          onTransition={transition}
+          onReload={load}
+        />
+      ) : null}
     </div>
   );
 }

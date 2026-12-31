@@ -106,6 +106,14 @@
 .stage .readout { background:var(--paper); border-radius:25px; padding:5px 12px; }
 .footer { bottom:calc(13px + var(--bottom)); font-size:12px; transition:bottom .36s var(--ease); }
 .sound { margin-left:auto; }
+.sound select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.2;
+}
 .sound button { display:flex; align-items:center; gap:5px; }
 .sound svg { font-size:18px; }
 .staff {
@@ -130,16 +138,17 @@
   .sections:empty { display:none; }
   .switch button { min-height:34px; padding:4px 8px; }
   .stage:is([data-kind="cello"],[data-kind="bass"],[data-kind="clarinet"]) .orbit { max-width:100%; }
-  .orbit { top:100px; left:0; right:0; max-width:100%; padding:3px 10px 8px; justify-content:safe center; }
-  .orbit button { padding:2px 9px 2px 4px; }
+  .orbit { top:104px; z-index:3; left:0; right:0; max-width:100%; padding:4px 12px 8px; gap:6px; justify-content:flex-start; }
+  .orbit button { margin-top:0; padding:2px 9px 2px 4px; background:var(--bg-score); border-color:var(--border-warm); box-shadow:0 2px 6px #2a150f26; }
   .orbit button::after { display:none; }
   .orbit .pitch { width:3.7em; }
   .resonance { width:32px; height:32px; }
   .readout { top:auto; bottom:calc(60px + var(--bottom)); left:50%; transform:translateX(-50%); white-space:nowrap; background:var(--paper); border-radius:24px; padding:4px 10px; }
   .readout strong { max-width:32cqw; }
   .sound button span { display:none; }
-  .footer :is(button,select) { padding:4px 8px; min-height:40px; }
-  .footer { gap:3px; }
+  .footer :is(button,select) { padding:4px 10px; min-height:40px; }
+  .footer select { padding-inline-end:2rem !important; font-size:12px; }
+  .footer { gap:5px; }
   .footer :is(.sound,select) { min-width:0; }
   .footer button { flex:none; }
   .readout { max-width:99%; font-size:12px; gap:4px; }
@@ -333,4 +342,19 @@
   .orbit { max-width:29%; flex-wrap:wrap; justify-content:flex-end; gap:4px; }
   .orbit button { min-height:27px; }
   .orbit .resonance { height:21px; width:21px; }
+}
+
+/* Follow the inner rim of piano-grand.webp, above the fallboard. */
+.photo[data-harp]::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  clip-path:polygon(6% 52.8%, 11% 46%, 30% 32%, 46% 31%, 57% 33%, 68% 39%, 89% 44%, 94% 52.8%);
+  background:linear-gradient(transparent 31%, #1e0c0585 44%, #18090670 51%, transparent 53%);
+  opacity:0;
+  transition:opacity 300ms ease;
+}
+.photo[data-harp="true"]::after { opacity:1; }
+@media (prefers-reduced-motion:reduce) {
+  .photo[data-harp]::after { transition:none; }
 }

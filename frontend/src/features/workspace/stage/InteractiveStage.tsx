@@ -381,7 +381,7 @@ export default function InteractiveStage({
               <button
                 type="button"
                 aria-pressed={!pro}
-                title="Digitación, trayectorias y reloj de la próxima nota"
+                title={info.kind === "piano" ? "Cintas de 3 s, notas y digitación disponible" : "Digitación, trayectorias y reloj de la próxima nota"}
                 onClick={() => setGuideLevel("beginner")}
               >
                 Principiante
@@ -389,7 +389,7 @@ export default function InteractiveStage({
               <button
                 type="button"
                 aria-pressed={pro}
-                title="Contacto y punto de anticipación, sin numeración ni cintas"
+                title={info.kind === "piano" ? "Cintas de 1,5 s sin nombres ni digitación" : "Contacto y punto de anticipación sin numeración"}
                 onClick={() => setGuideLevel("pro")}
               >
                 Pro
@@ -411,6 +411,7 @@ export default function InteractiveStage({
             <InstrumentHeroStage
               key={primary.index + info.kind}
               kind={info.kind}
+              playing={snapshot.isPlaying}
               grand={grand}
               pro={pro}
               timeline={timeline}

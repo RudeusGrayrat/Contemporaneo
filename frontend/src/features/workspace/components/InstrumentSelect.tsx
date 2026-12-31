@@ -12,7 +12,7 @@ export default function InstrumentSelect({ track, onChange, disabled }: {
   const original = family({ ...track, practiceInstrument: null });
   return (
     <select
-      className="max-w-36 cursor-pointer rounded-full border border-[#e4cbb9] bg-[#fff6ec] px-2 py-1 text-xs font-semibold text-[#7d371c] focus-visible:outline-2 disabled:opacity-60"
+      className="max-w-44 cursor-pointer appearance-none whitespace-nowrap rounded-full border border-[#e4cbb9] bg-[#fff6ec] pl-3 pr-8 py-1 text-xs font-semibold text-[#7d371c] focus-visible:outline-2 disabled:opacity-60"
       aria-label={"Cambiar sonido y guía de " + track.name}
       title="Cambia el sonido y la guía de esta pista. La partitura conserva las notas originales."
       value={track.practiceInstrument ?? ""}
