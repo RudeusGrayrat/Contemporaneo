@@ -175,6 +175,34 @@ function WorkspacePlayer({
   });
   const stageView = useStageView();
   const router = useRouter();
+  const [localAudio, setLocalAudio] = useState<{ url: string; name: string; volume: number; synthBackup: number | null } | null>(null);
+  const localAudioRef = useRef<HTMLAudioElement>(null);
+  const lastAudioSyncRef = useRef<number>(0);
+
+  useEffect(() => {
+    const url = localAudio?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [localAudio?.url]);
+
+  useEffect(() => {
+    const el = localAudioRef.current;
+    if (!el || !localAudio) return;
+    el.volume = Math.max(0, Math.min(1, localAudio.volume));
+    el.playbackRate = snapshot.playbackSpeed;
+    const targetSec = Math.max(0, snapshot.positionMs / 1000);
+    const now = performance.now();
+    if (Math.abs(el.currentTime - targetSec) > 0.25 && now - lastAudioSyncRef.current > 180) {
+      lastAudioSyncRef.current = now;
+      try { el.currentTime = targetSec; } catch {}
+    }
+    if (snapshot.isPlaying && !snapshot.countInBeat) {
+      if (el.paused) void el.play().catch(() => {});
+    } else if (!el.paused) {
+      el.pause();
+    }
+  }, [localAudio, snapshot.isPlaying, snapshot.countInBeat, snapshot.positionMs, snapshot.playbackSpeed]);
   const panelPreference = useCallback((panel: "tracks" | "tools", fallback: boolean) => {
     try {
       const value = sessionStorage.getItem("workspace." + playerMode + "." + panel);
@@ -489,6 +517,7 @@ function WorkspacePlayer({
               exitButton={exitButton}
               onSeekTick={actions.seekToTick}
               onInstrument={actions.setInstrument}
+              onCapo={actions.setTrackCapo}
               onToggleMute={actions.toggleTrackMute}
               onPlayIfPaused={() => {
                 if (!snapshot.isPlaying) actions.playPause();
@@ -666,6 +695,87 @@ function WorkspacePlayer({
                   <span className="rounded-full bg-[#f1e5dd] px-2.5 py-1 text-[#7f472f]">{manifest.viewer.displayName}</span>
                 </div>
                 <Link href={`/obra/${manifest.work.slug}`} className="inline-flex min-h-8 items-center font-bold text-[#8d3f21] hover:underline">Ficha editorial →</Link>
+                <ControlSelect
+                  label="Calidad de sonido"
+                  value={snapshot.soundFontProfile}
+                  onChange={value => actions.setSoundFontProfile(value as "studio" | "light")}
+                >
+                  <option value="studio">Estudio · FluidR3Mono GM (14.5 MB)</option>
+                  <option value="light">Ligero · Sonivox GM (1 MB)</option>
+                </ControlSelect>
+                <div className="space-y-2 border-t border-[#e7ddd6] pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-bold text-[#30231e]">Audio local de referencia</h4>
+                    {localAudio ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (localAudio.synthBackup !== null) actions.setMasterVolume(localAudio.synthBackup);
+                          setLocalAudio(null);
+                        }}
+                        className="font-semibold text-[#8d3f21] hover:underline"
+                      >
+                        Quitar
+                      </button>
+                    ) : null}
+                  </div>
+                  <p className="text-[11px] leading-4 text-[#806e65]">
+                    Carga un .wav o .mp3 desde tu PC para escucharlo sincronizado. No se sube a ningún servidor.
+                  </p>
+                  <label className="inline-flex min-h-8 cursor-pointer items-center justify-center rounded-md border border-[#dfd1c8] bg-white px-2.5 font-semibold text-[#4f3d36] hover:border-[#8d3f21]">
+                    <span>{localAudio ? "Cambiar audio" : "Elegir .wav / .mp3"}</span>
+                    <input
+                      type="file"
+                      accept="audio/*,.wav,.mp3,.ogg,.m4a"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (!file) return;
+                        setLocalAudio((prev) => ({
+                          url: URL.createObjectURL(file),
+                          name: file.name,
+                          volume: prev?.volume ?? 0.9,
+                          synthBackup: prev?.synthBackup ?? null,
+                        }));
+                      }}
+                    />
+                  </label>
+                  {localAudio ? (
+                    <div className="space-y-2 rounded-md border border-[#ead8ca] bg-[#fffaf5] p-2">
+                      <audio ref={localAudioRef} src={localAudio.url} preload="auto" className="hidden" />
+                      <p className="truncate font-semibold text-[#3d2d27]" title={localAudio.name}>{localAudio.name}</p>
+                      <label className="block text-[11px] text-[#6f5b52]">
+                        Volumen audio local · {Math.round(localAudio.volume * 100)}%
+                        <input
+                          type="range"
+                          min="0"
+                          max="1"
+                          step="0.05"
+                          value={localAudio.volume}
+                          onChange={(e) => setLocalAudio({ ...localAudio, volume: Number(e.target.value) })}
+                          className="mt-1 block w-full accent-[#8d3f21]"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (localAudio.synthBackup === null) {
+                            const prevMaster = snapshot.masterVolume;
+                            actions.setMasterVolume(0);
+                            setLocalAudio({ ...localAudio, synthBackup: prevMaster });
+                          } else {
+                            actions.setMasterVolume(localAudio.synthBackup);
+                            setLocalAudio({ ...localAudio, synthBackup: null });
+                          }
+                        }}
+                        className="min-h-8 w-full rounded-md border border-[#dfd1c8] bg-white px-2 font-semibold text-[#7d371c] hover:border-[#8d3f21]"
+                      >
+                        {localAudio.synthBackup === null ? "Solo audio local (silenciar MIDI)" : "Restaurar sonido MIDI"}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
                 <dl className="space-y-1.5">
                   <div className="flex justify-between gap-3"><dt className="text-[#806e65]">Formato</dt><dd className="font-bold uppercase text-[#3d2d27]">{manifest.scoreVersion.sourceFormat}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-[#806e65]">Edición</dt><dd className="text-right font-bold text-[#3d2d27]">{manifest.edition.instrument}</dd></div>

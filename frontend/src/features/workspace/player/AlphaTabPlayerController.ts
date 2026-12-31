@@ -7,13 +7,29 @@ import {
 } from "../stage/scoreTimeline";
 
 import { practicePrograms, type PracticeInstrument } from "../components/instrumentFamily";
+import { normalizeMusicXmlForPlayback } from "./normalizeMusicXml";
 
-const soundFontUrl =
-  process.env.NEXT_PUBLIC_ALPHATAB_SOUNDFONT_URL?.trim() ||
-  "/soundfont/sonivox.sf3";
-const soundFontLabel = soundFontUrl.includes("sonivox")
-  ? "Sonivox GM"
-  : "Banco GM personalizado";
+export type SoundFontProfile = "studio" | "light";
+
+const CUSTOM_SOUNDFONT_URL = process.env.NEXT_PUBLIC_ALPHATAB_SOUNDFONT_URL?.trim() || "";
+const STUDIO_SOUNDFONT_URL = "/soundfont/FluidR3Mono_GM.sf3";
+const LIGHT_SOUNDFONT_URL = "/soundfont/sonivox.sf3";
+const soundFontProfileKey = "contemporaneo:soundfont-profile";
+
+function resolveSoundFontUrl(profile: SoundFontProfile) {
+  if (profile === "light") return LIGHT_SOUNDFONT_URL;
+  return CUSTOM_SOUNDFONT_URL || STUDIO_SOUNDFONT_URL;
+}
+
+function resolveSoundFontLabel(profile: SoundFontProfile, url: string) {
+  if (url.includes("FluidR3")) return "FluidR3Mono GM · Estudio";
+  if (url.includes("sonivox")) return "Sonivox GM · Ligero";
+  return profile === "light" ? "Banco GM ligero" : "Banco GM personalizado";
+}
+
+const defaultSoundFontProfile: SoundFontProfile = CUSTOM_SOUNDFONT_URL.includes("sonivox") ? "light" : "studio";
+const defaultSoundFontUrl = resolveSoundFontUrl(defaultSoundFontProfile);
+const defaultSoundFontLabel = resolveSoundFontLabel(defaultSoundFontProfile, defaultSoundFontUrl);
 
 export type NotationMode = "score" | "tab" | "score-tab";
 export type ListeningMode = "all" | "visible" | "custom";
@@ -33,6 +49,7 @@ export type PlayerTrack = {
   practiceInstrument?: PracticeInstrument | null;
   percussion?: boolean;
   tuning: number[];
+  capo: number;
   range: [number, number] | null;
   visible: boolean;
   muted: boolean;
@@ -78,6 +95,8 @@ export type PlayerSnapshot = {
   loopEndTick: number | null;
   soundFontProgress: number;
   soundFontLabel: string;
+  soundFontProfile: SoundFontProfile;
+  partsWithoutTuning: number[];
   currentMeasure: number;
   credits: string[];
   beat: number;
@@ -128,7 +147,9 @@ export const initialPlayerSnapshot: PlayerSnapshot = {
   loopStartTick: null,
   loopEndTick: null,
   soundFontProgress: 0,
-  soundFontLabel,
+  soundFontLabel: defaultSoundFontLabel,
+  soundFontProfile: defaultSoundFontProfile,
+  partsWithoutTuning: [],
   currentMeasure: 1,
   credits: [],
   beat: 1,
@@ -232,7 +253,24 @@ export class AlphaTabPlayerController {
     }
     let countInEnabled = true;
     try { countInEnabled = sessionStorage.getItem("contemporaneo.countIn") !== "off"; } catch {}
-    this.update({ phase: "loading", error: null, masterVolume, countInEnabled });
+    let soundFontProfile = defaultSoundFontProfile;
+    try {
+      const savedProfile = window.sessionStorage.getItem(soundFontProfileKey);
+      if (savedProfile === "studio" || savedProfile === "light") soundFontProfile = savedProfile;
+    } catch {}
+    const activeSoundFontUrl = resolveSoundFontUrl(soundFontProfile);
+    const activeSoundFontLabel = resolveSoundFontLabel(soundFontProfile, activeSoundFontUrl);
+    let capoByPart: number[] = [];
+    this.update({
+      phase: "loading",
+      error: null,
+      masterVolume,
+      countInEnabled,
+      soundFontProfile,
+      soundFontLabel: activeSoundFontLabel,
+      soundFontProgress: 0,
+      partsWithoutTuning: [],
+    });
 
     try {
       const alphaTab = await import("@coderline/alphatab");
@@ -254,7 +292,7 @@ export class AlphaTabPlayerController {
         },
         player: {
           playerMode: alphaTab.PlayerMode.Disabled,
-          soundFont: soundFontUrl,
+          soundFont: activeSoundFontUrl,
           bufferTimeInMilliseconds: 750,
           scrollElement,
           enableCursor: true,
@@ -322,20 +360,25 @@ export class AlphaTabPlayerController {
         });
         score.title = presentation.title;
         score.music = presentation.composer;
-        const tracks: PlayerTrack[] = score.tracks.map((track, index) => ({
-          index,
-          name: track.name?.replace(/\s+/g," ").trim() || "Parte " + (index + 1),
-          program: track.playbackInfo.program,
-          percussion: track.staves.some(staff => staff.isPercussion),
-          range: ranges[index],
-          tuning: [...(track.staves[0]?.tuning ?? [])].sort((a,b)=>b-a),
-          instrument: this.resolveInstrumentFamily(track.playbackInfo.program),
-          visible: true,
-          muted: false,
-          solo: false,
-          volume: track.playbackInfo.volume / 16,
-          supportsTablature: track.staves.some((staff) => staff.isStringed),
-        }));
+        const tracks: PlayerTrack[] = score.tracks.map((track, index) => {
+          const parsedCapo = track.staves[0]?.capo || capoByPart[index] || 0;
+          const capo = Math.max(0, Math.min(12, Math.round(parsedCapo)));
+          return {
+            index,
+            name: track.name?.replace(/\s+/g," ").trim() || "Parte " + (index + 1),
+            program: track.playbackInfo.program,
+            percussion: track.staves.some(staff => staff.isPercussion),
+            range: ranges[index],
+            tuning: [...(track.staves[0]?.tuning ?? [])].sort((a,b)=>b-a),
+            capo,
+            instrument: this.resolveInstrumentFamily(track.playbackInfo.program),
+            visible: true,
+            muted: false,
+            solo: false,
+            volume: track.playbackInfo.volume / 16,
+            supportsTablature: track.staves.some((staff) => staff.isStringed),
+          };
+        });
         const timelines = compileScoreTimelines(score, tracks, temposByBar);
         this.originals = timelines;
         this.lastEventTick = 0;
@@ -514,9 +557,12 @@ export class AlphaTabPlayerController {
         throw new Error(payload?.message || payload?.error || "No se pudo cargar la partitura.");
       }
 
-      const scoreData = new Uint8Array(await response.arrayBuffer());
+      const originalScoreData = new Uint8Array(await response.arrayBuffer());
       if (this.disposed) return;
-      if (!api.load(scoreData)) {
+      const normalized = normalizeMusicXmlForPlayback(originalScoreData);
+      capoByPart = normalized.capoByPart;
+      this.update({ partsWithoutTuning: normalized.partsWithoutTuning });
+      if (!api.load(normalized.bytes)) {
         throw new Error("El archivo musical no tiene un formato compatible.");
       }
     } catch (error) {
@@ -532,11 +578,29 @@ export class AlphaTabPlayerController {
       this.deferredChange = () => this.setInstrument(index, kind);
       return;
     }
-    const updated = { ...track, practiceInstrument: kind };
+    const keepsCapo = kind === "guitar" || kind === "electricGuitar" || (kind === null && (track.program >= 24 && track.program <= 31));
+    const updated = { ...track, practiceInstrument: kind, capo: keepsCapo ? track.capo : 0 };
     const timelines = [...this.snapshot.timelines];
     timelines[index] = practiceTimeline(this.originals[index], updated, this.snapshot.transposeSemitones);
     this.update({ tracks: this.snapshot.tracks.map(t => t.index === index ? updated : t), timelines });
     this.reloadAt(this.clockState.tick, this.snapshot.isPlaying);
+  }
+
+  setTrackCapo(index: number, capo: number) {
+    const track = this.snapshot.tracks[index];
+    if (!track || track.percussion) return;
+    const nextCapo = Math.max(0, Math.min(12, Math.round(capo)));
+    if (track.capo === nextCapo) return;
+    const updated = { ...track, capo: nextCapo };
+    const original = this.originals[index];
+    const timelines = [...this.snapshot.timelines];
+    if (original) {
+      timelines[index] = practiceTimeline(original, updated, this.snapshot.transposeSemitones);
+    }
+    this.update({
+      tracks: this.snapshot.tracks.map((t) => (t.index === index ? updated : t)),
+      timelines,
+    });
   }
 
   private reloadAt(tick: number, resume: boolean) {
@@ -741,6 +805,30 @@ export class AlphaTabPlayerController {
     api.updateSettings();
     api.render();
     this.update({ layoutMode: mode });
+  }
+
+  setSoundFontProfile(profile: SoundFontProfile) {
+    if (this.snapshot.soundFontProfile === profile) return;
+    const url = resolveSoundFontUrl(profile);
+    const label = resolveSoundFontLabel(profile, url);
+    try {
+      window.sessionStorage.setItem(soundFontProfileKey, profile);
+    } catch {}
+    if (!this.api) {
+      this.update({ soundFontProfile: profile, soundFontLabel: label });
+      return;
+    }
+    const wasPlaying = this.snapshot.isPlaying;
+    if (wasPlaying) this.api.pause();
+    this.bumpClock({ isPlaying: false }, true);
+    this.update({
+      soundFontProfile: profile,
+      soundFontLabel: label,
+      soundFontProgress: 0,
+      isPlaying: false,
+    });
+    this.api.settings.player.soundFont = url;
+    this.api.loadSoundFont(url, false);
   }
 
   setMasterVolume(volume: number) {
@@ -949,17 +1037,22 @@ export class AlphaTabPlayerController {
   }
 
   private resolveInstrumentFamily(program: number) {
-    if (program <= 7) return "Piano";
+    if (program <= 3) return "Piano de cola";
+    if (program <= 5) return "Piano eléctrico";
     if (program <= 15) return "Teclados";
-    if (program <= 23) return "Organo";
-    if (program <= 31) return "Guitarra";
-    if (program <= 39) return "Bajo";
+    if (program <= 23) return "Órgano";
+    if (program <= 25) return "Guitarra acústica";
+    if (program <= 31) return "Guitarra eléctrica";
+    if (program === 32) return "Contrabajo";
+    if (program <= 39) return "Bajo eléctrico";
+    if (program <= 42) return "Cuerdas";
+    if (program === 43) return "Contrabajo";
     if (program <= 47) return "Cuerdas";
     if (program <= 55) return "Ensamble";
     if (program <= 63) return "Metales";
     if (program <= 71) return "Vientos";
     if (program <= 79) return "Flautas";
-    if (program <= 87) return "Sintetizador";
+    if (program <= 95) return "Sintetizador";
     return "Instrumento MIDI";
   }
 

@@ -432,6 +432,9 @@ export default function WorkEditorialPage({ slug }: { slug: string }) {
             <h2 className={`${styles.editorialHeading} text-2xl font-bold text-[#241612]`}>
               Ediciones disponibles ({work.editions.length})
             </h2>
+            <p className="text-sm leading-6 text-[#6f5d53]">
+              Cada edición puede tener un arreglo y unas partes diferentes. Abre una edición para escuchar sus pistas o silenciar la que quieras tocar.
+            </p>
 
             {work.editions.map((edition) => {
               const edAccess = formatAccessTier(edition.accessTier);

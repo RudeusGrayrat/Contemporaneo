@@ -40,10 +40,22 @@ export type TrackTimeline = {
   kind: Kind;
   strings: number[]; // MIDI de cuerdas al aire de aguda (indice 0) a grave
   fretted: boolean;
+  capo?: number;
   notes: TimelineNote[];
   measures: MeasureSummary[];
   pedals?: { tick: number; down: boolean }[];
 };
+
+/** Describe only the provenance of available positions, not their musical quality. */
+export function fingeringProvenance(timeline?: TrackTimeline): "source" | "mixed" | "suggested" | null {
+  if (!timeline?.strings.length) return null;
+  const positions = timeline.notes.filter((note) => note.stringRow !== null && note.fret !== null);
+  if (!positions.length) return null;
+  const fromScore = positions.filter((note) => note.authoritative).length;
+  if (!fromScore) return "suggested";
+  if (fromScore !== positions.length || positions.length !== timeline.notes.length) return "mixed";
+  return "source";
+}
 
 export type PreciseClockState = {
   tick: number;
@@ -61,6 +73,7 @@ export type PreciseClockState = {
 const DEFAULT_STRINGS: Partial<Record<Kind, number[]>> = {
   guitar: [64, 59, 55, 50, 45, 40],
   electricGuitar: [64, 59, 55, 50, 45, 40],
+  electricBass: [43, 38, 33, 28],
   bass: [43, 38, 33, 28],
   violin: [76, 69, 62, 55],
   viola: [69, 62, 55, 48],
@@ -79,13 +92,14 @@ function enumeratePositions(
   maxFret: number,
   preferredRow: number | null,
   preferredFret: number | null,
+  minFret = 0,
 ): CandidatePos[] {
   if (
     preferredRow !== null &&
     preferredFret !== null &&
     preferredRow >= 0 &&
     preferredRow < strings.length &&
-    preferredFret >= 0
+    preferredFret >= minFret
   ) {
     return [{ stringRow: preferredRow, fret: preferredFret, authoritative: true }];
   }
@@ -93,7 +107,7 @@ function enumeratePositions(
   const out: CandidatePos[] = [];
   for (let row = 0; row < strings.length; row += 1) {
     const fret = midi - strings[row];
-    if (fret >= 0 && fret <= maxFret) {
+    if (fret >= minFret && fret <= maxFret) {
       out.push({ stringRow: row, fret, authoritative: false });
     }
   }
@@ -109,6 +123,7 @@ function solveIdiomaticPositions(
   rawNotes: TimelineNote[],
   strings: number[],
   fretted: boolean,
+  minFret = 0,
 ) {
   if (!strings.length || !rawNotes.length) return;
   const maxFret = fretted ? 19 : 14;
@@ -134,9 +149,9 @@ function solveIdiomaticPositions(
   const candidatesByGroup: GroupAssignment[][] = groups.map((group) => {
     if (group.length === 1) {
       const n = group[0];
-      const opts = enumeratePositions(n.midi, strings, maxFret, n.stringRow, n.fret);
+      const opts = enumeratePositions(n.midi, strings, maxFret, n.stringRow, n.fret, minFret);
       if (!opts.length) {
-        return [{ positions: [null], anchorFret: 0, anchorRow: 0 }];
+        return [{ positions: [null], anchorFret: minFret, anchorRow: 0 }];
       }
       return opts.map((opt) => ({
         positions: [opt],
@@ -147,7 +162,7 @@ function solveIdiomaticPositions(
 
     // Acorde polifonico: ordenar de aguda a grave y buscar combinaciones sin colision de cuerda
     const perNote = group.map((n) =>
-      enumeratePositions(n.midi, strings, maxFret, n.stringRow, n.fret),
+      enumeratePositions(n.midi, strings, maxFret, n.stringRow, n.fret, minFret),
     );
     const results: GroupAssignment[] = [];
     const usedRows = new Set<number>();
@@ -156,7 +171,7 @@ function solveIdiomaticPositions(
     const backtrack = (idx: number) => {
       if (results.length >= 12) return;
       if (idx === group.length) {
-        const frettedPos = current.filter((c): c is CandidatePos => c !== null && c.fret > 0);
+        const frettedPos = current.filter((c): c is CandidatePos => c !== null && c.fret > minFret);
         if (frettedPos.length > 1) {
           const minF = Math.min(...frettedPos.map((c) => c.fret));
           const maxF = Math.max(...frettedPos.map((c) => c.fret));
@@ -222,8 +237,9 @@ function solveIdiomaticPositions(
       const localCost = st.positions.reduce((sum, pos) => {
         if (!pos) return sum + 8;
         if (pos.authoritative) return sum;
-        const highPenalty = fretted ? pos.fret * 0.28 : pos.fret > 4 ? 2.4 + pos.fret * 0.45 : pos.fret * 0.18;
-        const openBonus = pos.fret === 0 ? -0.15 : 0;
+        const relFret = pos.fret - minFret;
+        const highPenalty = fretted ? relFret * 0.28 : relFret > 4 ? 2.4 + relFret * 0.45 : relFret * 0.18;
+        const openBonus = relFret === 0 ? -0.15 : 0;
         return sum + highPenalty + openBonus;
       }, 0);
 
@@ -237,7 +253,7 @@ function solveIdiomaticPositions(
         for (let p = 0; p < prevStates.length; p += 1) {
           const prev = prevStates[p];
           const fretJump =
-            st.anchorFret === 0 || prev.anchorFret === 0
+            st.anchorFret === minFret || prev.anchorFret === minFret
               ? 0.25
               : Math.abs(st.anchorFret - prev.anchorFret);
           const stringJump = Math.abs(st.anchorRow - prev.anchorRow);
@@ -284,22 +300,60 @@ function solveIdiomaticPositions(
   }
 }
 
+function solveWithCapo(
+  notes: TimelineNote[],
+  strings: number[],
+  fretted: boolean,
+  capo: number,
+) {
+  if (!strings.length || !notes.length) return;
+  if (!capo || !fretted) {
+    solveIdiomaticPositions(notes, strings, fretted, 0);
+    return;
+  }
+  const hasAuthoritative = notes.some((n) => n.authoritative);
+  const lowestCapoMidi = Math.min(...strings) + capo;
+  const minMidi = Math.min(...notes.map((n) => n.midi));
+  // Scores written in transposed capo shapes (e.g. open E2=40 with Capo 3)
+  // sit below the capo's lowest physical pitch: solve relative to nut, then shift visually.
+  if (!hasAuthoritative && minMidi < lowestCapoMidi) {
+    solveIdiomaticPositions(notes, strings, fretted, 0);
+    for (const note of notes) {
+      if (note.fret !== null) note.fret = Math.min(19, note.fret + capo);
+    }
+    return;
+  }
+  solveIdiomaticPositions(notes, strings, fretted, capo);
+}
+
 // Keep original pitches for audio and notation. Solve positions once per
 // change of tuning or transposition, never in the animation loop.
 export function practiceTimeline(source: TrackTimeline, track: PlayerTrack, transpose: number): TrackTimeline {
-  if (!track.practiceInstrument && (!transpose || !source.strings.length)) return source;
   const kind = family(track);
+  const targetCapo =
+    kind === "guitar" || kind === "electricGuitar"
+      ? Math.max(0, Math.min(12, Math.round(track.capo ?? 0)))
+      : 0;
+  if (
+    !track.practiceInstrument &&
+    (source.capo ?? 0) === targetCapo &&
+    (!transpose || !source.strings.length)
+  ) {
+    return source;
+  }
+  if (kind === "drums") return source;
   const strings = track.practiceInstrument ? DEFAULT_STRINGS[kind] ?? [] : source.strings;
-  const fretted = kind === "guitar" || kind === "electricGuitar" || kind === "bass";
+  const fretted =
+    kind === "guitar" || kind === "electricGuitar" || kind === "electricBass" || kind === "bass";
   const notes = source.notes.map(n => ({
     ...n, midi: n.midi + transpose,
-    finger: track.practiceInstrument || transpose ? undefined : n.finger,
+    finger: track.practiceInstrument || transpose || (source.capo ?? 0) !== targetCapo ? undefined : n.finger,
     writtenMidi: track.practiceInstrument ? n.midi + (kind === "clarinet" ? 2 : 0) : n.writtenMidi,
     stringRow: null, fret: null, authoritative: false,
   }));
-  solveIdiomaticPositions(notes, strings, fretted);
+  solveWithCapo(notes, strings, fretted, targetCapo);
   for (const note of notes) note.midi -= transpose;
-  return { ...source, kind, strings, fretted, notes };
+  return { ...source, kind, strings, fretted, capo: targetCapo, notes };
 }
 
 export function isActiveNote(n: TimelineNote, tick: number) {
@@ -361,12 +415,17 @@ export function compileScoreTimelines(
   return score.tracks.map((track, trackIndex): TrackTimeline => {
     const meta = tracksMeta[trackIndex];
     const kind = meta ? family(meta) : "notes";
-    const fretted = kind === "guitar" || kind === "electricGuitar" || kind === "bass";
+    const fretted =
+      kind === "guitar" || kind === "electricGuitar" || kind === "electricBass" || kind === "bass";
     const defaultStrings = DEFAULT_STRINGS[kind] ?? [];
     const strings =
       fretted && meta?.tuning.length >= 4 && meta.tuning.length <= 8
         ? meta.tuning
         : defaultStrings;
+    const capo =
+      kind === "guitar" || kind === "electricGuitar"
+        ? Math.max(0, Math.min(12, Math.round(meta?.capo ?? track.staves[0]?.capo ?? 0)))
+        : 0;
 
     const rawNotes: TimelineNote[] = [];
     const pedals: NonNullable<TrackTimeline["pedals"]> = [];
@@ -390,7 +449,40 @@ export function compileScoreTimelines(
             const endMs = tickToMs(endTick, barIndex);
 
             for (const note of beat.notes) {
-              if (note.isPercussion) continue;
+              if (note.isPercussion) {
+                const arts = track.percussionArticulations ?? [];
+                const art = arts[note.percussionArticulation] ?? arts[note.realValue];
+                const rawOut = art?.outputMidiNumber;
+                let drumMidi = 38;
+                if (typeof rawOut === "number" && Number.isInteger(rawOut) && rawOut >= 27 && rawOut <= 87) {
+                  // MusicXML imports leave elementType empty and store 1-based <midi-unpitched> minus 1.
+                  drumMidi = art?.elementType === "" ? rawOut + 1 : rawOut;
+                } else if (Number.isInteger(note.realValue) && note.realValue >= 27 && note.realValue <= 87) {
+                  drumMidi = note.realValue;
+                } else {
+                  const fallback = [36, 38, 42, 46, 48, 45, 43, 49];
+                  drumMidi = fallback[Math.max(0, note.realValue) % fallback.length];
+                }
+                rawNotes.push({
+                  id: nextId++,
+                  trackIndex,
+                  staffIndex,
+                  measure: barIndex + 1,
+                  startTick,
+                  endTick: Math.max(endTick, startTick + 120),
+                  durationTicks: Math.max(durationTicks, 120),
+                  startMs,
+                  endMs: Math.max(endMs, startMs + 140),
+                  midi: drumMidi,
+                  writtenMidi: drumMidi,
+                  dynamic: note.dynamics,
+                  isTied: false,
+                  stringRow: null,
+                  fret: null,
+                  authoritative: true,
+                });
+                continue;
+              }
               // Si es continuacion ligada, extendemos la nota anterior en vez de crear falso re-ataque
               if (note.isTieDestination) {
                 for (let k = rawNotes.length - 1; k >= 0; k -= 1) {
@@ -408,10 +500,21 @@ export function compileScoreTimelines(
               const midi = note.realValue;
               if (!Number.isInteger(midi) || midi < 12 || midi > 115) continue;
               const writtenMidi = note.displayValueWithoutBend;
-              const row =
-                note.isStringed && strings.length
-                  ? strings.indexOf(note.realValue - note.fret)
-                  : -1;
+              let row = -1;
+              let physicalFret: number | null = null;
+              if (note.isStringed && strings.length) {
+                const directRow = strings.indexOf(note.realValue - note.fret);
+                if (directRow >= 0) {
+                  row = directRow;
+                  physicalFret = note.fret;
+                } else if (capo > 0) {
+                  const capoRow = strings.indexOf(note.realValue - note.fret - capo);
+                  if (capoRow >= 0) {
+                    row = capoRow;
+                    physicalFret = note.fret + capo;
+                  }
+                }
+              }
 
               rawNotes.push({
                 id: nextId++,
@@ -431,7 +534,7 @@ export function compileScoreTimelines(
                 legato: !note.isStaccato && (beat.isLegatoOrigin || note.isSlurOrigin),
                 isTied: Boolean(note.isTieOrigin),
                 stringRow: row >= 0 ? row : null,
-                fret: row >= 0 ? note.fret : null,
+                fret: row >= 0 ? physicalFret : null,
                 authoritative: row >= 0,
               });
             }
@@ -443,7 +546,7 @@ export function compileScoreTimelines(
     rawNotes.sort((a, b) => a.startTick - b.startTick || b.midi - a.midi);
 
     if (strings.length > 0) {
-      solveIdiomaticPositions(rawNotes, strings, fretted);
+      solveWithCapo(rawNotes, strings, fretted, capo);
     }
 
     return {
@@ -451,6 +554,7 @@ export function compileScoreTimelines(
       kind,
       strings,
       fretted,
+      capo,
       notes: rawNotes,
       pedals: pedals.sort((a, b) => a.tick - b.tick),
       measures,

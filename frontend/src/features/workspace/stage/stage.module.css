@@ -82,10 +82,92 @@
 .resonance img:is([data-kind="guitar"],[data-kind="viola"],[data-kind="violin"]) { transform:rotate(130deg) scale(1.12); }
 .resonance img[data-kind="electricGuitar"] { transform:rotate(-35deg) scale(1.22); }
 .resonance img[data-kind="cello"] { transform:rotate(-32deg) scale(1.28); }
+.resonance img[data-kind="electricBass"] { transform:rotate(-34deg) scale(1.22); }
+.resonance img[data-kind="drums"] { transform:scale(1.08); }
 .resonance img[data-kind="bass"] { transform:rotate(27deg) scale(1.1); }
 [data-muted="true"] .resonance { opacity:.55; }
-.orchestra,.diagrams { position:absolute; inset:var(--top) 0 calc(58px + var(--bottom)); overflow:auto; }
-.diagrams { display:flex; flex-direction:column; color:#2a150f; }
+.orchestra,.diagrams,.ensembleArena,.duoGrid { position:absolute; inset:var(--top) 0 calc(58px + var(--bottom)); overflow:hidden; }
+.diagrams { display:flex; flex-direction:column; color:#2a150f; overflow:auto; }
+.ensembleArena {
+  display:block;
+  overflow:visible;
+}
+.arenaRings {
+  position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+}
+.arenaRings ellipse {
+  fill:none; stroke:color-mix(in srgb,var(--accent-copper) 32%,transparent);
+  stroke-width:1.6;
+}
+.ensembleNode {
+  position:absolute;
+  left:var(--ex); top:var(--ey);
+  transform:translate(-50%,-50%);
+  display:flex; flex-direction:column; align-items:center; gap:6px;
+  z-index:2;
+}
+.ensembleNode[data-riser="true"]::before {
+  content:"";
+  position:absolute; bottom:18px; width:clamp(120px,18cqw,220px); height:clamp(34px,5.2cqh,58px);
+  border-radius:50%;
+  background:radial-gradient(ellipse,rgba(190,152,108,.45),rgba(130,92,56,.26) 70%,transparent 100%);
+  border:1px solid rgba(154,108,66,.4);
+  z-index:-1;
+}
+.ensembleFocusBtn {
+  position:relative; padding:0; background:transparent; border:0; border-radius:24px;
+  cursor:pointer; display:grid; place-items:center;
+}
+.ensembleFocusBtn:hover .resonance { transform:scale(1.08); transition:transform .22s ease; }
+.ensembleNode .resonance { width:clamp(74px,min(15cqw,21cqh),200px); height:clamp(74px,min(15cqw,21cqh),200px); }
+.floorWave {
+  position:absolute; left:50%; bottom:6%; width:122%; height:44%;
+  transform:translateX(-50%); border-radius:50%;
+  border:2px solid var(--accent-copper); opacity:0; pointer-events:none;
+}
+.ensembleNode[data-playing="true"] .floorWave {
+  animation:bubbleFloor 1.2s ease-out infinite;
+}
+.ensemblePill, .mutedPill {
+  border-radius:999px; padding:4px 12px; font-size:12px; font-weight:600;
+  white-space:nowrap; max-width:210px; overflow:hidden; text-overflow:ellipsis;
+  cursor:pointer; border:1px solid var(--border-warm);
+  background:color-mix(in srgb,var(--paper) 92%,transparent); color:var(--ink-espresso);
+  box-shadow:0 4px 14px rgba(56,28,14,.1);
+}
+.mutedPill {
+  background:#e69b75; border-color:#b85e36; color:#2f1308;
+}
+.duoGrid {
+  display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:10px 16px;
+}
+.duoCard {
+  position:relative; display:flex; flex-direction:column; min-height:0;
+  border:1px solid var(--border-warm); border-radius:20px;
+  background:color-mix(in srgb,var(--paper) 65%,transparent); overflow:hidden;
+}
+.duoHeader {
+  display:flex; align-items:center; gap:8px; padding:8px 12px;
+  border-bottom:1px solid color-mix(in srgb,var(--border-warm) 55%,transparent);
+  font-size:13px; color:var(--ink-espresso); z-index:2;
+}
+.duoHeader strong { font:600 15px Georgia,serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.duoHeader button {
+  margin-left:auto; display:inline-flex; align-items:center; gap:4px;
+  font-size:12px; padding:4px 10px; border-radius:999px;
+}
+.duoNote { font-size:12px; font-weight:600; color:var(--accent-copper); white-space:nowrap; }
+.duoTrackSelect {
+  cursor:pointer; border-radius:999px; border:1px solid var(--border-warm);
+  background:var(--bg-score); color:var(--ink-espresso); font-weight:600; font-size:12px;
+  padding:4px 26px 4px 10px; max-width:180px;
+}
+.duoHero { position:relative; flex:1; min-height:0; }
+.capoSelect {
+  cursor:pointer; border-radius:999px; border:1px solid var(--border-warm);
+  background:var(--paper); color:var(--ink-espresso); font-size:12px; font-weight:600;
+  padding:5px 28px 5px 11px; white-space:nowrap;
+}
 .orchestra {
   display:grid; align-content:safe center; justify-content:center; grid-template-columns:repeat(auto-fit,minmax(min(26%,310px),1fr));
   padding:2cqh 5cqw; gap:clamp(10px,3cqh,56px) 2cqw;
@@ -107,6 +189,18 @@
 .stage .readout { background:var(--paper); border-radius:25px; padding:5px 12px; }
 .footer { bottom:calc(13px + var(--bottom)); font-size:12px; transition:bottom .36s var(--ease); }
 .sound { margin-left:auto; }
+.fingeringNotice {
+  position:relative;
+  padding:5px 9px; border:1px solid var(--border-warm); border-radius:18px;
+  background:var(--paper); color:var(--ink-espresso); font-size:11px; font-weight:600;
+}
+.fingeringNotice summary { cursor:pointer; }
+.fingeringNotice summary:focus-visible { outline:3px solid var(--accent-champagne); outline-offset:2px; }
+.fingeringNotice p {
+  position:absolute; bottom:calc(100% + 8px); right:0; width:min(260px,80vw);
+  padding:12px; border:1px solid var(--border-warm); border-radius:12px;
+  background:var(--bg-score); box-shadow:var(--shadow); font-weight:400; line-height:1.45;
+}
 .sound select {
   appearance: none !important;
   -webkit-appearance: none !important;
@@ -157,7 +251,11 @@
   .toolbar:has(.right > button:last-child:not(:only-child)) .right { gap:1px; }
   .sections { scroll-snap-type:x proximity; }
   .sections button { scroll-snap-align:center; }
-  .orchestra,.diagrams { top:100px; }
+  .orchestra,.diagrams,.ensembleArena,.duoGrid { top:100px; }
+  .duoGrid { grid-template-columns:1fr; overflow:auto; }
+  .ensembleArena { overflow:auto; }
+  .ensembleNode .resonance { width:clamp(58px,18cqw,104px); height:clamp(58px,18cqw,104px); }
+  .ensemblePill, .mutedPill { font-size:10.5px; padding:3px 8px; max-width:140px; }
   .orchestra { grid-template-columns:repeat(2,1fr); }
   .orchestra .resonance { width:min(28cqw,15cqh); height:min(28cqw,15cqh); }
 }
@@ -193,7 +291,11 @@
 [data-theme="night"] .resonance img,
 [data-theme="night"] .photo { filter:drop-shadow(0 0 5px #fff0c646) drop-shadow(1px 8px 11px #13040091); }
 [data-theme="night"] .orchestra .trackName { text-shadow:0 1px 5px #170400,0 0 10px #170400; }
-[data-theme="night"] .sound select { color-scheme:dark; }
+[data-theme="night"] .sound select,
+[data-theme="night"] .duoTrackSelect,
+[data-theme="night"] .capoSelect { color-scheme:dark; }
+[data-theme="night"] .arenaRings ellipse { stroke:rgba(238,194,132,.3); }
+[data-theme="night"] .mutedPill { background:#a85530; border-color:#f0a87b; color:#fff5ed; }
 @container (min-width:901px) and (min-height:461px) {
   .orbit:not([data-many="true"]) {
     inset:0; top:0; right:0; max-width:none; padding:0; overflow:visible;

@@ -2,7 +2,7 @@ import type { Kind } from "./instrumentFamily";
 
 export default function InstrumentIcon({ kind }: { kind: Kind }) {
   const wind = kind === "flute" || kind === "clarinet";
-  const guitar = kind === "guitar" || kind === "electricGuitar" || kind === "bass";
+  const guitar = kind === "guitar" || kind === "electricGuitar" || kind === "bass" || kind === "electricBass";
   return (
     <svg width="23" height="23" viewBox="0 0 28 28" fill="none" stroke="currentColor"
       strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -10,6 +10,11 @@ export default function InstrumentIcon({ kind }: { kind: Kind }) {
         <rect x="2.5" y="5" width="23" height="18" rx="2" />
         <path d="M8 16v7m6-7v7m6-7v7" />
         <path d="M8 6v9m6-9v9m6-9v9" strokeWidth="3.2" />
+      </> : kind === "drums" ? <>
+        <circle cx="14" cy="17" r="6" />
+        <ellipse cx="7" cy="13" rx="3.2" ry="1.8" />
+        <ellipse cx="21" cy="13" rx="3.2" ry="1.8" />
+        <path d="M4 7.5h6M18 7.5h6M7 14.8V23M21 14.8V23M7 7.5v3.7M21 7.5v3.7" />
       </> : kind === "notes" ? <>
         <path d="M10 20V7l13-3v13M10 11l13-3" />
         <ellipse cx="7" cy="21" rx="3" ry="2.5" /><ellipse cx="20" cy="18" rx="3" ry="2.5" />

@@ -14,6 +14,7 @@ import type {
 import { guideTick } from "../player/AlphaTabPlayerController";
 import PartPicker, { partName } from "./PartPicker";
 import InstrumentSelect, { type ChangeInstrument } from "./InstrumentSelect";
+import { DRUM_LABELS, drumPieceForMidi } from "../stage/drumStudy";
 import { captions, family } from "./instrumentFamily";
 import styles from "./guide.module.css";
 
@@ -36,6 +37,7 @@ const stringSets = {
   guitar: [64, 59, 55, 50, 45, 40],
   electricGuitar: [64, 59, 55, 50, 45, 40],
   bass: [43, 38, 33, 28],
+  electricBass: [43, 38, 33, 28],
   violin: [76, 69, 62, 55],
   viola: [69, 62, 55, 48],
   cello: [57, 50, 43, 36],
@@ -578,6 +580,10 @@ const Card = memo(function Card({
             </div>
             <small>Los números indican la octava · Do4 es el do central</small>
           </>
+        ) : kind === "drums" ? (
+          <div className={styles.pitch}>
+            {Array.from(new Set(notes.map((n) => DRUM_LABELS[drumPieceForMidi(n.midi)]))).join(" · ") || "—"}
+          </div>
         ) : kind === "notes" ? (
           <div className={styles.pitch}>{labels.join(" · ") || "—"}</div>
         ) : kind === "flute" || kind === "clarinet" ? (

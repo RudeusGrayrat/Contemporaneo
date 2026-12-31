@@ -40,10 +40,96 @@ const EG_NUT_Y0 = 335;
 const EG_NUT_Y1 = 412;
 const EG_BRIDGE_Y0 = 313;
 const EG_BRIDGE_Y1 = 428;
+// Calibrated on frontend/public/workspace/electric-bass.webp (2200x687, 4-string Jazz Bass, 20 frets).
+const EB_W = 2200;
+const EB_H = 687;
+const EB_WIRES = [
+  437, 530, 611, 690, 764, 834, 901, 964, 1024, 1081, 1134, 1184, 1231, 1278, 1320, 1361, 1399, 1435, 1468, 1501, 1530,
+];
+const EB_BRIDGE_X = 2052;
+const EB_NUT_Y0 = 310;
+const EB_NUT_Y1 = 374;
+const EB_BRIDGE_Y0 = 284;
+const EB_BRIDGE_Y1 = 400;
 const wires = [
   426, 518, 599, 676, 751, 821, 889, 951, 1008, 1063, 1114, 1162, 1207, 1249, 1289, 1327, 1364, 1397, 1426,
   1454,
 ];
+
+// Measured optical proportions of frontend/public/workspace/capo.webp (151x560 trimmed alpha).
+const CAPO_ASPECT = 151 / 560;
+const CAPO_BAR_CENTER_X = 0.38;
+const CAPO_BAR_TOP = 0.36;
+const CAPO_BAR_BOTTOM = 0.985;
+
+export function capoPlacement(
+  kind: "guitar" | "electricGuitar",
+  capo: number,
+  width: number,
+  height: number,
+) {
+  const fret = Math.max(1, Math.min(12, Math.round(capo)));
+  const electric = kind === "electricGuitar";
+  const table = electric ? EG_WIRES : wires;
+  const srcW = electric ? EG_W : 2172;
+  const srcH = electric ? EG_H : 724;
+  // Clamp just behind the target fret wire (72% from previous wire to target wire),
+  // leaving clear space for the strings to seat cleanly against the fret.
+  const srcX = table[fret - 1] + (table[fret] - table[fret - 1]) * 0.72;
+  let topSrcY: number;
+  let botSrcY: number;
+  if (electric) {
+    const t = (srcX - EG_WIRES[0]) / (EG_BRIDGE_X - EG_WIRES[0]);
+    topSrcY = EG_NUT_Y0 + (EG_BRIDGE_Y0 - EG_NUT_Y0) * t;
+    botSrcY = EG_NUT_Y1 + (EG_BRIDGE_Y1 - EG_NUT_Y1) * t;
+  } else {
+    const t = (srcX - 426) / 1489;
+    topSrcY = 274 + t * -6;
+    botSrcY = 274 + 116 + t * 6;
+  }
+  const barX = (width * srcX) / srcW;
+  const topY = (height * topSrcY) / srcH;
+  const botY = (height * botSrcY) / srcH;
+  const stringSpan = Math.max(12, botY - topY);
+  const neckTop = topY - stringSpan * 0.16;
+  const neckBot = botY + stringSpan * 0.15;
+  const barH = neckBot - neckTop;
+  const h = barH / (CAPO_BAR_BOTTOM - CAPO_BAR_TOP);
+  const w = h * CAPO_ASPECT;
+  const x = barX - w * CAPO_BAR_CENTER_X;
+  const y = neckTop - h * CAPO_BAR_TOP;
+  return { x, y, w, h, barX, neckTop, neckBot, fret };
+}
+
+function drawCapo(
+  c: Brush,
+  kind: "guitar" | "electricGuitar",
+  capo: number,
+  width: number,
+  height: number,
+  capoImage?: HTMLImageElement | null,
+) {
+  const box = capoPlacement(kind, capo, width, height);
+  c.save();
+  c.shadowColor = "rgba(18, 10, 6, 0.48)";
+  c.shadowBlur = Math.max(4, box.w * 0.14);
+  c.shadowOffsetX = Math.max(2, box.w * 0.08);
+  c.shadowOffsetY = Math.max(1.5, box.w * 0.04);
+  if (capoImage && capoImage.complete && capoImage.naturalWidth > 0) {
+    c.drawImage(capoImage, box.x, box.y, box.w, box.h);
+  } else {
+    const barW = Math.max(8, box.w * 0.45);
+    c.fillStyle = "#1d1b1a";
+    c.beginPath();
+    c.roundRect(box.barX - barW / 2, box.neckTop, barW, box.neckBot - box.neckTop, barW * 0.35);
+    c.fill();
+    c.fillStyle = "#a98952";
+    c.beginPath();
+    c.roundRect(box.barX - barW * 0.65, box.neckTop - barW * 0.8, barW * 1.3, barW * 0.85, barW * 0.3);
+    c.fill();
+  }
+  c.restore();
+}
 export function stringPoint(
   timeline: TrackTimeline,
   row: number,
@@ -53,9 +139,27 @@ export function stringPoint(
 ) {
   const guitar = timeline.kind === "guitar";
   const electricGuitar = timeline.kind === "electricGuitar";
+  const electricBass = timeline.kind === "electricBass";
   const upright = timeline.kind === "bass";
   const lane = row / Math.max(1, timeline.strings.length - 1);
   const ratio = 1 - 2 ** (-fret / 12);
+  if (electricBass) {
+    const x =
+      fret === 0
+        ? EB_WIRES[0]
+        : fret === Infinity
+          ? EB_BRIDGE_X
+          : fret < EB_WIRES.length
+            ? (EB_WIRES[fret - 1] + EB_WIRES[fret]) / 2
+            : EB_WIRES[0] + (EB_BRIDGE_X - EB_WIRES[0]) * ratio;
+    const t = (x - EB_WIRES[0]) / (EB_BRIDGE_X - EB_WIRES[0]);
+    const y0 = EB_NUT_Y0 + (EB_BRIDGE_Y0 - EB_NUT_Y0) * t;
+    const y1 = EB_NUT_Y1 + (EB_BRIDGE_Y1 - EB_NUT_Y1) * t;
+    return {
+      x: (width * x) / EB_W,
+      y: (height * (y0 + (y1 - y0) * lane)) / EB_H,
+    };
+  }
   if (electricGuitar) {
     const x =
       fret === 0
@@ -178,11 +282,15 @@ export function drawStrings(
   width: number,
   height: number,
   transpose: number,
+  capoImage?: HTMLImageElement | null,
 ) {
   const electricGuitar = timeline.kind === "electricGuitar";
+  const electricBass = timeline.kind === "electricBass";
   const guitar = timeline.kind === "guitar" || electricGuitar;
+  const frettedHorizontal = guitar || electricBass;
+  const capo = guitar ? Math.max(0, Math.min(12, Math.round(timeline.capo ?? 0))) : 0;
   const upright = timeline.kind === "bass";
-  const r = Math.max(7, Math.min(15, width * (guitar ? 0.008 : 0.011)));
+  const r = Math.max(7, Math.min(15, width * (frettedHorizontal ? 0.0085 : 0.011)));
   const playable = (n: TimelineNote) => n.stringRow !== null && n.fret !== null;
   const active = cues.active.filter(playable);
   const next = cues.next.filter(playable);
@@ -202,15 +310,15 @@ export function drawStrings(
     return radius;
   }
   const bridge = (lane: number) => point(lane, Infinity);
-  const strike = (lane: number) => point(lane, electricGuitar ? 27.5 : guitar ? 23 : upright ? 43 : 37);
+  const strike = (lane: number) => point(lane, electricBass ? 29 : electricGuitar ? 27.5 : guitar ? 23 : upright ? 43 : 37);
   const down = first?.stroke ? first.stroke === 2 : (first?.id ?? 1) % 2 === 1;
   const progress = first && cues.motion ? (cues.tick - first.startTick) / first.durationTicks : 0.5;
   if (!cues.pro) {
     c.save();
     c.shadowColor = "#23110b";
-    c.shadowBlur = guitar ? 0 : 4;
-    if (guitar) {
-      for (const [fret, roman] of (electricGuitar
+    c.shadowBlur = frettedHorizontal ? 0 : 4;
+    if (frettedHorizontal) {
+      for (const [fret, roman] of (electricGuitar || electricBass
         ? ([
             [1, "I"],
             [3, "III"],
@@ -244,10 +352,13 @@ export function drawStrings(
   for (const n of active) {
     const p = pos(n),
       b = bridge(n.stringRow!);
-    if (cues.motion) vibrate(c, p, b, cues.age(n), cues.intensity(n), guitar);
-    if (!guitar) glow(c, strike(n.stringRow!), r * 2.6, cues.intensity(n));
+    if (cues.motion) vibrate(c, p, b, cues.age(n), cues.intensity(n), frettedHorizontal);
+    if (!frettedHorizontal) glow(c, strike(n.stringRow!), r * 2.6, cues.intensity(n));
   }
-  if (!guitar) {
+  if (capo > 0 && (timeline.kind === "guitar" || timeline.kind === "electricGuitar")) {
+    drawCapo(c, timeline.kind, capo, width, height, capoImage);
+  }
+  if (!frettedHorizontal) {
     const p = strike(row);
     const isCello = timeline.kind === "cello";
     bow(
@@ -273,6 +384,24 @@ export function drawStrings(
       c.fill();
       textAt(c, { x: 0, y: 0 }, down ? "Π ↓" : "V ↑", r * 1.25, "#8d4a26");
       c.restore();
+    }
+  } else if (!cues.pro && electricBass) {
+    for (const n of active) {
+      const p = strike(n.stringRow!);
+      const age = cues.age(n);
+      glow(c, p, r * 2.3, cues.intensity(n));
+      if (cues.motion && age < 320) {
+        c.save();
+        c.strokeStyle = gold;
+        c.globalAlpha = 1 - age / 320;
+        c.beginPath();
+        c.arc(p.x, p.y, r * 0.9 + age * 0.09, 0, tau);
+        c.stroke();
+        c.restore();
+      }
+      const pluckLabel = n.id % 2 === 1 ? "i" : "m";
+      disc(c, p, r * 0.9, "#a94f2e");
+      textAt(c, p, pluckLabel, r * 1.15);
     }
   } else if (!cues.pro && electricGuitar) {
     // Pick / pua strike pulse over the pickguard zone between neck and middle pickups.
@@ -361,7 +490,7 @@ export function drawStrings(
     const prev = active.find((a) => a.stringRow === n.stringRow) ?? first;
     if (prev && (prev.stringRow !== n.stringRow || Math.abs(prev.fret! - n.fret!) > 2))
       trajectory(c, pos(prev), pos(n), cues, !!prev.legato);
-    if (!cues.pro && cues.until < 200 && (guitar || prev?.stringRow !== n.stringRow))
+    if (!cues.pro && cues.until < 200 && (frettedHorizontal || prev?.stringRow !== n.stringRow))
       glow(c, strike(n.stringRow!), r * 2.2, 1 - cues.until / 200);
     anticipate(
       c,
@@ -373,11 +502,12 @@ export function drawStrings(
   }
   for (const n of active) {
     const fret = n.fret!;
-    const finger = !fret
+    const relFret = capo > 0 ? Math.max(0, fret - capo) : fret;
+    const finger = !relFret
       ? 0
       : n.finger && n.finger > 0
         ? n.finger
-        : !guitar && !upright && fret <= 7
+        : !frettedHorizontal && !upright && fret <= 7
           ? Math.ceil(fret / 2)
           : null;
     const p = pos(n);
@@ -389,7 +519,7 @@ export function drawStrings(
       c,
       { x: 0, y: 0 },
       radius,
-      radius >= 5 ? String(finger ?? (guitar ? fret : "")) : "",
+      radius >= 5 ? String(finger ?? (frettedHorizontal ? relFret : "")) : "",
       cues.age(n),
       cues,
     );

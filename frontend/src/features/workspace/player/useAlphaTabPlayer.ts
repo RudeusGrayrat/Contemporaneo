@@ -8,6 +8,7 @@ import {
   AlphaTabPlayerController,
   initialPlayerSnapshot,
   type PlayerSnapshot,
+  type SoundFontProfile,
 } from "./AlphaTabPlayerController";
 
 const EMPTY_CLOCK: PreciseClockState = {
@@ -58,6 +59,7 @@ export function useAlphaTabPlayer(sourceUrl: string, title: string, composer: st
   const actions = useMemo(
     () => ({
       setInstrument: (index: number, kind: PracticeInstrument | null) => controllerRef.current?.setInstrument(index, kind),
+      setTrackCapo: (index: number, capo: number) => controllerRef.current?.setTrackCapo(index, capo),
       showTracks: (indices: number[]) => controllerRef.current?.showTracks(indices),
       playPause: () => controllerRef.current?.playPause(),
       stop: () => controllerRef.current?.stop(),
@@ -72,6 +74,7 @@ export function useAlphaTabPlayer(sourceUrl: string, title: string, composer: st
       setMetronomeVolume: (volume: number) => controllerRef.current?.setMetronomeVolume(volume),
       toggleCountIn: () => controllerRef.current?.toggleCountIn(),
       setZoom: (zoom: number) => controllerRef.current?.setZoom(zoom),
+      setSoundFontProfile: (profile: SoundFontProfile) => controllerRef.current?.setSoundFontProfile(profile),
       setMasterVolume: (volume: number) => controllerRef.current?.setMasterVolume(volume),
       setTrackVolume: (index: number, volume: number) => controllerRef.current?.setTrackVolume(index, volume),
       setTrackVisible: (index: number, visible: boolean) => controllerRef.current?.setTrackVisible(index, visible),

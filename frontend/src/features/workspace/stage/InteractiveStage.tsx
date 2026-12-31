@@ -5,18 +5,19 @@ import VolumeUpRoundedIcon from "@mui/icons-material/VolumeUpRounded";
 import { useMemo, useState, useRef, useEffect, type ReactNode } from "react";
 import InstrumentIcon from "../components/InstrumentIcon";
 import InstrumentSelect, { type ChangeInstrument } from "../components/InstrumentSelect";
-import { captions, family, type Kind } from "../components/instrumentFamily";
+import { captions, family, keyboardTimbreLabel, type Kind } from "../components/instrumentFamily";
 import { partName } from "../components/PartPicker";
 import { guideTick } from "../player/AlphaTabPlayerController";
 import type { PlayerSnapshot, PlayerTrack, ScoreSection } from "../player/AlphaTabPlayerController";
+import { DRUM_LABELS, drumPieceForMidi } from "./drumStudy";
 import InstrumentHeroStage from "./InstrumentHeroStage";
 import MiniStaffStrip from "./MiniStaffStrip";
 import type { GuideLevel } from "./NoteHighwayCard";
-import { queryTrackOrbitStatus, type PreciseClockState, type TrackTimeline } from "./scoreTimeline";
+import { fingeringProvenance, queryTrackOrbitStatus, type PreciseClockState, type TrackTimeline } from "./scoreTimeline";
 import { ASSET_URLS, isStringKind, isWindKind, pitchName } from "./stageAssets";
 import styles from "./stage.module.css";
 
-export type StageMode = "focus" | "ensemble";
+export type StageMode = "focus" | "duo" | "ensemble";
 
 function isConcertGrand(track: PlayerTrack) {
   return family(track) === "piano" && (track.practiceInstrument === "piano" || track.program <= 3);
@@ -30,9 +31,13 @@ export function Thumbnail({ kind, track }: { kind: Kind; track: PlayerTrack }) {
       ? "/workspace/piano-grand.webp"
       : kind === "electricGuitar"
         ? "/workspace/electric-guitar-small.webp"
-        : kind === "flute" || kind === "clarinet"
-          ? ASSET_URLS[kind]
-          : "/workspace/" + kind + "-small.webp";
+        : kind === "electricBass"
+          ? "/workspace/electric-bass-small.webp"
+          : kind === "drums"
+            ? "/workspace/drums-small.webp"
+            : kind === "flute" || kind === "clarinet"
+              ? ASSET_URLS[kind]
+              : "/workspace/" + kind + "-small.webp";
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} alt="" data-kind={kind} />;
 }
@@ -101,6 +106,24 @@ function buildEffectiveSections(
   return generated;
 }
 
+function ensembleSlot(kind: Kind, index: number, total: number): [number, number, boolean] {
+  if (kind === "drums") return [50, 28, true];
+  const presets: Array<[number, number]> = [
+    [22, 42],
+    [78, 42],
+    [30, 74],
+    [70, 74],
+    [50, 78],
+    [16, 62],
+    [84, 62],
+  ];
+  if (kind === "piano" || kind === "flute" || kind === "clarinet") return [21, 44, false];
+  if (kind === "electricBass" || kind === "bass") return [79, 44, false];
+  if (total === 2) return [index === 0 ? 32 : 68, 56, false];
+  const p = presets[index % presets.length];
+  return [p[0], p[1], false];
+}
+
 function getTrackStatusInfo(
   track: PlayerTrack,
   timeline: TrackTimeline | undefined,
@@ -109,22 +132,27 @@ function getTrackStatusInfo(
 ) {
   const kind = family(track);
   const wind = isWindKind(kind);
+  const drums = kind === "drums";
   const tick = guideTick(snapshot);
   const { active, upcoming } = queryTrackOrbitStatus(timeline, tick);
   const nextNote = upcoming[0];
   const muted = track.muted || track.volume === 0 || (!track.solo && hasSolo);
   const sounding = active.length > 0 && !muted && snapshot.isPlaying;
   const label = (notes: typeof active) =>
-    Array.from(
-      new Set(notes.map((n) => pitchName((wind ? n.writtenMidi : n.midi) + snapshot.transposeSemitones))),
-    )
-      .slice(0, 2)
-      .join("+");
+    drums
+      ? Array.from(new Set(notes.map((n) => DRUM_LABELS[drumPieceForMidi(n.midi)])))
+          .slice(0, 2)
+          .join("+")
+      : Array.from(
+          new Set(notes.map((n) => pitchName((wind ? n.writtenMidi : n.midi) + snapshot.transposeSemitones))),
+        )
+          .slice(0, 2)
+          .join("+");
   const noteText = active.length ? label(active) : nextNote ? `c.${nextNote.measure}` : "—";
 
   const firstActive = active[0];
   const transpositionBadge =
-    firstActive && firstActive.writtenMidi !== firstActive.midi
+    !drums && firstActive && firstActive.writtenMidi !== firstActive.midi
       ? {
           written: pitchName(firstActive.writtenMidi + snapshot.transposeSemitones),
           concert: pitchName(firstActive.midi + snapshot.transposeSemitones),
@@ -164,6 +192,7 @@ export function useStageView() {
     } catch {}
   }
   const [selectedPrimary, setPrimaryIndex] = useState<number | null>(null);
+  const [secondaryPrimary, setSecondaryIndex] = useState<number | null>(null);
   return {
     requestedMode,
     setStageMode,
@@ -175,6 +204,8 @@ export function useStageView() {
     setGuideLevel,
     selectedPrimary,
     setPrimaryIndex,
+    secondaryPrimary,
+    setSecondaryIndex,
   };
 }
 
@@ -188,6 +219,7 @@ export default function InteractiveStage({
   onSeekTick,
   onToggleMute,
   onInstrument,
+  onCapo,
   onPlayIfPaused,
 }: {
   view: ReturnType<typeof useStageView>;
@@ -198,6 +230,7 @@ export default function InteractiveStage({
   ensembleFallback: ReactNode;
   onSeekTick: (tick: number) => void;
   onInstrument: ChangeInstrument;
+  onCapo?: (trackIndex: number, capo: number) => void;
   onToggleMute: (trackIndex: number) => void;
   onPlayIfPaused: () => void;
 }) {
@@ -215,6 +248,8 @@ export default function InteractiveStage({
     setGuideLevel,
     selectedPrimary,
     setPrimaryIndex,
+    secondaryPrimary,
+    setSecondaryIndex,
   } = view;
   const [showVideo, setShowVideo] = useState(false);
 
@@ -223,9 +258,18 @@ export default function InteractiveStage({
     selectedPrimary !== null && tracks.some((t) => t.index === selectedPrimary)
       ? selectedPrimary
       : pickDefaultPrimary(tracks);
+  const resolvedSecondaryIndex =
+    secondaryPrimary !== null &&
+    secondaryPrimary !== resolvedPrimaryIndex &&
+    tracks.some((t) => t.index === secondaryPrimary)
+      ? secondaryPrimary
+      : (tracks.find((t) => t.index !== resolvedPrimaryIndex)?.index ?? resolvedPrimaryIndex);
 
   const primary = tracks.find((t) => t.index === resolvedPrimaryIndex) ?? tracks[0];
+  const secondary = tracks.find((t) => t.index === resolvedSecondaryIndex) ?? primary;
   const timeline = timelines[resolvedPrimaryIndex];
+  const secondaryTimeline = timelines[resolvedSecondaryIndex];
+  const fingering = useMemo(() => fingeringProvenance(timeline), [timeline]);
   const sections = useMemo(
     () => buildEffectiveSections(snapshot.sections, timeline),
     [snapshot.sections, timeline],
@@ -235,6 +279,7 @@ export default function InteractiveStage({
   const origin = useRef<DOMRect | null>(null);
   const outgoing = useRef<{ index: number; layer: HTMLElement } | null>(null);
   const ensemble = stageMode === "ensemble";
+  const duo = stageMode === "duo" && tracks.length > 1;
   const pro = guideLevel === "pro";
 
   useEffect(() => {
@@ -291,8 +336,91 @@ export default function InteractiveStage({
   const info = getTrackStatusInfo(primary, timeline, snapshot, hasSolo);
   const companions = ensemble ? tracks : tracks.filter((track) => track.index !== primary.index);
   const compactOrbit = companions.length > 5;
+  const secondaryInfo = getTrackStatusInfo(secondary, secondaryTimeline, snapshot, hasSolo);
   const grand = isConcertGrand(primary);
+  const secondaryGrand = isConcertGrand(secondary);
+  const keyboardTimbre = keyboardTimbreLabel(primary);
+  const activeCapo =
+    (info.kind === "guitar" || info.kind === "electricGuitar") && (timeline?.capo ?? 0) > 0
+      ? timeline!.capo!
+      : 0;
   const name = primary.practiceInstrument ? captions[info.kind] : partName(primary, tracks);
+  const secondaryName = secondary.practiceInstrument
+    ? captions[secondaryInfo.kind]
+    : partName(secondary, tracks);
+
+  // Deduplicate spatial slots in ensemble mode while preserving role-based anchor positions.
+  const usedSlots = new Set<string>();
+  const ensembleNodes = tracks.map((track, index) => {
+    const status = getTrackStatusInfo(track, timelines[track.index], snapshot, hasSolo);
+    const label = track.practiceInstrument
+      ? captions[status.kind] + " · " + partName(track, tracks)
+      : partName(track, tracks);
+    let [ex, ey, isRiser] = ensembleSlot(status.kind, index, tracks.length);
+    const slotKey = `${Math.round(ex / 8)}-${Math.round(ey / 8)}`;
+    if (usedSlots.has(slotKey)) {
+      const spread = [
+        [28, 72],
+        [72, 72],
+        [50, 79],
+        [17, 58],
+        [83, 58],
+        [35, 36],
+        [65, 36],
+      ];
+      for (const cand of spread) {
+        const k = `${Math.round(cand[0] / 8)}-${Math.round(cand[1] / 8)}`;
+        if (!usedSlots.has(k)) {
+          ex = cand[0];
+          ey = cand[1];
+          isRiser = false;
+          break;
+        }
+      }
+    }
+    usedSlots.add(`${Math.round(ex / 8)}-${Math.round(ey / 8)}`);
+    return (
+      <div
+        key={track.index}
+        className={styles.ensembleNode}
+        data-playing={status.sounding}
+        data-muted={status.inaudible}
+        data-riser={isRiser}
+        style={
+          {
+            "--ex": ex + "%",
+            "--ey": ey + "%",
+            "--energy": status.energy,
+          } as React.CSSProperties
+        }
+      >
+        <button
+          type="button"
+          className={styles.ensembleFocusBtn}
+          aria-label={"Enfocar " + label}
+          onClick={() => {
+            setPrimaryIndex(track.index);
+            setStageMode("focus");
+          }}
+        >
+          <span className={styles.floorWave} aria-hidden="true" />
+          <span className={styles.resonance}>
+            <Thumbnail kind={status.kind} track={track} />
+          </span>
+        </button>
+        <button
+          type="button"
+          className={status.inaudible ? styles.mutedPill : styles.ensemblePill}
+          aria-pressed={track.muted}
+          title={track.muted ? "Volver a escuchar esta pista" : "Silenciar para tocar encima"}
+          onClick={() => onToggleMute(track.index)}
+        >
+          {status.inaudible ? `${label} · Tocar yo (silenciada)` : label}
+        </button>
+      </div>
+    );
+  });
+
   const trackButtons = companions.map((track, index) => {
     const status = getTrackStatusInfo(track, timelines[track.index], snapshot, hasSolo);
     const label = track.practiceInstrument
@@ -343,8 +471,11 @@ export default function InteractiveStage({
       <div className={styles.toolbar}>
         {tracks.length > 1 && (
           <div className={styles.switch} role="group" aria-label="Escala del escenario">
-            <button type="button" aria-pressed={!ensemble} onClick={() => setStageMode("focus")}>
+            <button type="button" aria-pressed={!ensemble && !duo} onClick={() => setStageMode("focus")}>
               Foco
+            </button>
+            <button type="button" aria-pressed={duo} onClick={() => setStageMode("duo")}>
+              Dúo
             </button>
             <button
               type="button"
@@ -354,7 +485,7 @@ export default function InteractiveStage({
                 setDiagrams(false);
               }}
             >
-              Orquesta
+              Ensamble
             </button>
           </div>
         )}
@@ -405,8 +536,83 @@ export default function InteractiveStage({
         diagrams ? (
           <div className={styles.diagrams}>{ensembleFallback}</div>
         ) : (
-          <div className={styles.orchestra}>{trackButtons}</div>
+          <div className={styles.ensembleArena} role="group" aria-label="Escenario de ensamble">
+            <svg className={styles.arenaRings} viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+              <ellipse cx="600" cy="405" rx="515" ry="262" />
+              <ellipse cx="600" cy="400" rx="372" ry="188" />
+              <ellipse cx="600" cy="395" rx="224" ry="112" />
+            </svg>
+            {ensembleNodes}
+          </div>
         )
+      ) : duo ? (
+        <div className={styles.duoGrid}>
+          <section className={styles.duoCard} aria-label={name}>
+            <div className={styles.duoHeader}>
+              <strong>{name}</strong>
+              <span className={styles.duoNote}>{info.inaudible ? "Silencio" : info.current}</span>
+              <button
+                type="button"
+                aria-pressed={primary.muted}
+                onClick={() => onToggleMute(primary.index)}
+              >
+                {primary.muted ? <VolumeOffRoundedIcon fontSize="inherit" /> : <VolumeUpRoundedIcon fontSize="inherit" />}
+                <span>Tocar yo</span>
+              </button>
+            </div>
+            <div className={styles.duoHero}>
+              <InstrumentHeroStage
+                key={"duo-a-" + primary.index + info.kind}
+                kind={info.kind}
+                playing={snapshot.isPlaying}
+                grand={grand}
+                pro={pro}
+                timeline={timeline}
+                getPreciseClock={getPreciseClock}
+                label={name + " · Actual " + info.current}
+              />
+            </div>
+          </section>
+          <section className={styles.duoCard} aria-label={secondaryName}>
+            <div className={styles.duoHeader}>
+              <select
+                className={styles.duoTrackSelect}
+                aria-label="Elegir segundo instrumento"
+                value={secondary.index}
+                onChange={(e) => setSecondaryIndex(Number(e.target.value))}
+              >
+                {tracks
+                  .filter((t) => t.index !== primary.index)
+                  .map((t) => (
+                    <option key={t.index} value={t.index}>
+                      {partName(t, tracks)}
+                    </option>
+                  ))}
+              </select>
+              <span className={styles.duoNote}>{secondaryInfo.inaudible ? "Silencio" : secondaryInfo.current}</span>
+              <button
+                type="button"
+                aria-pressed={secondary.muted}
+                onClick={() => onToggleMute(secondary.index)}
+              >
+                {secondary.muted ? <VolumeOffRoundedIcon fontSize="inherit" /> : <VolumeUpRoundedIcon fontSize="inherit" />}
+                <span>Tocar yo</span>
+              </button>
+            </div>
+            <div className={styles.duoHero}>
+              <InstrumentHeroStage
+                key={"duo-b-" + secondary.index + secondaryInfo.kind}
+                kind={secondaryInfo.kind}
+                playing={snapshot.isPlaying}
+                grand={secondaryGrand}
+                pro={pro}
+                timeline={secondaryTimeline}
+                getPreciseClock={getPreciseClock}
+                label={secondaryName + " · Actual " + secondaryInfo.current}
+              />
+            </div>
+          </section>
+        </div>
       ) : (
         <>
           <div ref={hero} className={styles.hero}>
@@ -433,6 +639,8 @@ export default function InteractiveStage({
           )}
           <div className={styles.readout} aria-hidden="true">
             <strong>{name}</strong>
+            {keyboardTimbre && <small>{keyboardTimbre}</small>}
+            {activeCapo > 0 && <small>Capo {activeCapo}</small>}
             <span title="Actual">{info.current}</span>
             {!pro && <span title="Siguiente">{info.next}</span>}
             {info.transpositionBadge && <small>Suena {info.transpositionBadge.concert}</small>}
@@ -454,8 +662,30 @@ export default function InteractiveStage({
             Video
           </button>
         )}
-        {!ensemble && (
+        {!ensemble && !duo && (
           <div className={styles.sound}>
+            {fingering && (
+              <details className={styles.fingeringNotice}>
+                <summary>{activeCapo > 0 ? `Capo ${activeCapo} · ` : ""}{fingering === "source" ? "Posiciones de la partitura" : fingering === "mixed" ? "Digitación mixta" : "Digitación sugerida"}</summary>
+                <p>{activeCapo > 0 ? `Cejilla visual colocada en el traste ${activeCapo}; los números sobre el mástil son relativos a la cejilla (0 = cuerda apoyada en el capo). ` : ""}{snapshot.partsWithoutTuning.includes(primary.index) ? "La partitura no declara una afinación; se conservaron sus notas, pero no se usaron sus indicaciones de cuerda y traste para reproducirla. " : ""}{fingering === "source" ? "Estas posiciones se importaron de la partitura; no implica que se hayan revisado." : "Algunas posiciones las propone el sistema y pueden necesitar revisión."} Comprueba la afinación y la cejilla antes de practicar.</p>
+              </details>
+            )}
+            {(info.kind === "guitar" || info.kind === "electricGuitar") && onCapo && (
+              <select
+                className={styles.capoSelect}
+                aria-label="Capotraste"
+                title="Cambia la posición del capotraste en el mástil sin alterar el tono de la banda."
+                value={activeCapo}
+                onChange={(event) => onCapo(primary.index, Number(event.target.value))}
+              >
+                <option value={0}>Sin capo</option>
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((fret) => (
+                  <option key={fret} value={fret}>
+                    Capo {fret}
+                  </option>
+                ))}
+              </select>
+            )}
             <InstrumentSelect track={primary} onChange={onInstrument} disabled={!snapshot.isPlayerReady} />
             <button
               type="button"

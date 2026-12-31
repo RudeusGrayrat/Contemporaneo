@@ -7,9 +7,24 @@ import { ASSET_URLS, isWindKind, pitchName } from "./stageAssets";
 import { observeStage, wakeStage } from "./visualClock";
 import { cuesForFrame, textAt } from "./studyCues";
 import { drawStrings } from "./stringStudy";
+import { drawDrums } from "./drumStudy";
 import { drawWind } from "./windStudy";
 import { drawKeys } from "./pianoStudy";
 import styles from "./stage.module.css";
+
+let cachedCapoImage: HTMLImageElement | null = null;
+function getCapoImage(onReady: () => void): HTMLImageElement | null {
+  if (typeof Image === "undefined") return null;
+  if (!cachedCapoImage) {
+    const img = new Image();
+    img.src = "/workspace/capo.webp";
+    cachedCapoImage = img;
+  }
+  if (!cachedCapoImage.complete) {
+    cachedCapoImage.addEventListener("load", onReady, { once: true });
+  }
+  return cachedCapoImage;
+}
 
 type Props = {
   kind: Kind;
@@ -70,6 +85,25 @@ function geometry(kind: Kind, width: number, height: number, grand: boolean) {
       : Math.min(width * 0.94, 960);
     h = w * (flute ? 0.092 : 0.139);
     y = height * 0.5;
+  } else if (kind === "drums") {
+    const aspect = 1600 / 1207;
+    h = Math.min(usable * 1.02, (width * 0.72) / aspect);
+    w = h * aspect;
+    angle = 0;
+    y = height * 0.54;
+  } else if (kind === "electricBass") {
+    const aspect = 2200 / 687;
+    if (portrait) {
+      w = Math.min(usable * 1.15, height * 0.78, width * 1.25);
+      h = w / aspect;
+      angle = 90;
+      y = height * 0.5;
+    } else {
+      w = Math.min(width * 0.9, usable * 2.38);
+      h = w / aspect;
+      angle = 3.5;
+      y = height * 0.6;
+    }
   } else if (kind === "electricGuitar") {
     const aspect = 2200 / 735;
     if (portrait) {
@@ -117,11 +151,15 @@ export default function InstrumentHeroStage({
       ? "/workspace/violin-perspective.webp"
       : kind === "electricGuitar"
         ? "/workspace/electric-guitar.webp"
-        : upright || kind === "cello" || kind === "viola" || kind === "guitar"
-          ? "/workspace/" + kind + ".webp"
-          : kind === "flute" || kind === "clarinet"
-            ? ASSET_URLS[kind]
-            : null;
+        : kind === "electricBass"
+          ? "/workspace/electric-bass.webp"
+          : kind === "drums"
+            ? "/workspace/drums.webp"
+            : upright || kind === "cello" || kind === "viola" || kind === "guitar"
+              ? "/workspace/" + kind + ".webp"
+              : kind === "flute" || kind === "clarinet"
+                ? ASSET_URLS[kind]
+                : null;
 
   useEffect(() => {
     const canvas = overlay.current;
@@ -159,6 +197,10 @@ export default function InstrumentHeroStage({
       wakeStage(getPreciseClock);
     });
     resize.observe(canvas);
+    const capoImage =
+      (kind === "guitar" || kind === "electricGuitar") && (timeline?.capo ?? 0) > 0
+        ? getCapoImage(() => wakeStage(getPreciseClock))
+        : null;
     const stop = observeStage(getPreciseClock, (clock, step) => {
       if (!width || !height) return;
       const { x, y, w, h, angle } = geometry(kind, width, height, grand);
@@ -176,6 +218,7 @@ export default function InstrumentHeroStage({
       c.translate(-w / 2, -h / 2);
       const transpose = clock.transposeSemitones;
       if (kind === "piano") drawKeys(c, timeline, cues, transpose, w, h, grand);
+      else if (kind === "drums") drawDrums(c, timeline, cues, w, h);
       else if (isWindKind(kind)) drawWind(c, cues, kind === "flute", w, h, transpose);
       else if (kind === "notes") {
         const notes = cues.active.length ? cues.active : cues.next;
@@ -186,7 +229,7 @@ export default function InstrumentHeroStage({
           Math.min(64, w / 8),
           "#ae532c",
         );
-      } else drawStrings(c, timeline, cues, w, h, transpose);
+      } else drawStrings(c, timeline, cues, w, h, transpose, capoImage);
       c.restore();
     });
     return () => {

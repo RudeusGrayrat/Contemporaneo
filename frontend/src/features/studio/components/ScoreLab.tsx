@@ -57,6 +57,7 @@ type Score = {
   example?: Example["id"];
   parts: number;
   measures: number;
+  localOnly?: boolean;
 };
 type Details = {
   title: string;
@@ -114,14 +115,33 @@ async function post<T>(path: string, body?: FormData | string): Promise<T> {
   return result as T;
 }
 
+const LOCAL_PRACTICE_EXT = /\.(mxl|gp|gp3|gp4|gp5|gpx|gp7|mid|midi)$/i;
+
 async function readFile(file: File, example?: Example) {
-  if (
-    !/\.(musicxml|xml)$/i.test(file.name) ||
-    file.size > 20 * 1024 * 1024 ||
-    !file.size
-  )
+  if (!file.size || file.size > 20 * 1024 * 1024) {
+    throw new Error("Elige un archivo musical de hasta 20 MB.");
+  }
+  if (LOCAL_PRACTICE_EXT.test(file.name)) {
+    const cleanName = file.name.replace(LOCAL_PRACTICE_EXT, "");
+    const score: Score = {
+      name: file.name,
+      blob: file,
+      parts: 0,
+      measures: 0,
+      localOnly: true,
+    };
+    const details = {
+      ...empty,
+      title: cleanName.slice(0, 140),
+      credit: "Práctica local",
+      instrument: "Ensamble",
+      summary: "Archivo abierto solo en tu navegador (Guitar Pro / MIDI / MXL).",
+    };
+    return { score, details };
+  }
+  if (!/\.(musicxml|xml)$/i.test(file.name))
     throw new Error(
-      "Elige un archivo .musicxml o .xml sin comprimir de hasta 20 MB.",
+      "Elige un archivo .musicxml, .xml, .mxl, Guitar Pro (.gp, .gp5, .gpx) o MIDI (.mid) de hasta 20 MB.",
     );
   const xml = (await file.text()).replace(
     /<!DOCTYPE\s+score-(?:partwise|timewise)\s+(?:PUBLIC|SYSTEM)\s+[^<>\[\]]*>/i,
@@ -271,6 +291,7 @@ function Preview({
   url,
   title,
   credit,
+  localOnly,
   onNext,
   onBack,
   replacing,
@@ -278,6 +299,7 @@ function Preview({
   url: string;
   title: string;
   credit: string;
+  localOnly?: boolean;
   onNext: () => void;
   onBack: () => void;
   replacing: boolean;
@@ -378,13 +400,19 @@ function Preview({
         <button className={secondary} onClick={onBack}>
           {replacing ? "Volver a revisión" : "Cambiar archivo"}
         </button>
-        <button
-          className={primary}
-          disabled={snapshot.phase !== "ready"}
-          onClick={onNext}
-        >
-          {replacing ? "Revisar corrección" : "Continuar a detalles"}
-        </button>
+        {localOnly ? (
+          <span className="rounded-xl border border-[#e4cbb9] bg-[#fff6ec] px-4 py-3 text-xs font-semibold text-[#7d371c]">
+            Modo práctica local (para publicar en Studio exporta a .musicxml)
+          </span>
+        ) : (
+          <button
+            className={primary}
+            disabled={snapshot.phase !== "ready"}
+            onClick={onNext}
+          >
+            {replacing ? "Revisar corrección" : "Continuar a detalles"}
+          </button>
+        )}
       </div>
     </section>
   );
@@ -565,7 +593,7 @@ export default function ScoreLab() {
     <input
       ref={fileRef}
       type="file"
-      accept=".xml,.musicxml"
+      accept=".xml,.musicxml,.mxl,.gp,.gp3,.gp4,.gp5,.gpx,.gp7,.mid,.midi"
       hidden
       disabled={busy}
       onChange={(e) => {
@@ -691,7 +719,7 @@ export default function ScoreLab() {
                 Elegir archivo
               </button>
               <p className="mt-4 text-xs text-[#68574f]">
-                MusicXML · .musicxml o .xml · Hasta 20 MB
+                MusicXML (.musicxml, .xml, .mxl), Guitar Pro (.gp, .gp5, .gpx) o MIDI (.mid) · Hasta 20 MB
               </p>
             </div>
             <details className="text-sm leading-6 text-[#68574f]">
@@ -789,9 +817,14 @@ export default function ScoreLab() {
       {score && step > 1 && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-[#68574f]">
           <span className="min-w-0 break-all">
-            {score.name} · {score.measures} compases · {score.parts}{" "}
-            {score.parts === 1 ? "parte" : "partes"}
+            {score.name}
+            {!score.localOnly && ` · ${score.measures} compases · ${score.parts} ${score.parts === 1 ? "parte" : "partes"}`}
           </span>
+          {score.localOnly && (
+            <span className="rounded-full bg-[#f5e6da] px-3 py-1 text-xs font-bold text-[#8d3f21]">
+              Práctica local · Guitar Pro / MIDI / MXL
+            </span>
+          )}
           {example && (
             <span className="rounded-full bg-[#f5e6da] px-3 py-1 text-xs font-bold text-[#8d3f21]">
               Ejemplo · Solo práctica
@@ -805,6 +838,7 @@ export default function ScoreLab() {
           url={url}
           title={title}
           credit={credit}
+          localOnly={score.localOnly}
           onNext={() => go(remote ? 4 : 3)}
           onBack={() => {
             if (remote) go(4);
